@@ -18,7 +18,17 @@ jobs:
         with:
           gradle-version: 8.9
       - name: Compilar release (R8 + shrinkResources)
-        run: gradle :app:assembleRelease --build-cache --stacktrace
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --build-cache --stacktrace 2>&1 | tee build.log
+      - name: Publicar log si falla
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { grep -E "^e: |error:|What went wrong|Execution failed|FAILED" -A4 build.log | head -250; echo "=== COLA ==="; tail -120 build.log; } > buildlog.txt || true
+          gh release delete buildlog -y --cleanup-tag || true
+          gh release create buildlog buildlog.txt --title "build log" --notes "log del último build fallido" --prerelease
       - name: Publicar APK
         env:
           GH_TOKEN: ${{ github.token }}
