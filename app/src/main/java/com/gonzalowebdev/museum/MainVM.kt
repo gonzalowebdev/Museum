@@ -21,6 +21,7 @@ sealed interface Screen {
     data object Home : Screen
     data object Search : Screen
     data object Settings : Screen
+    data object Grid : Screen
     data object Focus : Screen
     data object Record : Screen
     data class Detail(val id: Long) : Screen
@@ -33,6 +34,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("museum", Context.MODE_PRIVATE)
 
     // ---- navegación ----
+    var pile: PileView? = null
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
     fun push(s: Screen) { stack.add(s) }
@@ -51,6 +53,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             }
         )
     }
+
+    fun openItem(id: Long) { items.value.firstOrNull { it.id == id }?.let { open(it) } }
 
     fun openById(id: Long) {
         viewModelScope.launch {

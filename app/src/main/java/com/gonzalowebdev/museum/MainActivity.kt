@@ -33,8 +33,9 @@ class MainActivity : ComponentActivity() {
             val haptics by vm.haptics.collectAsState()
             val dark = when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
 
-            DisposableEffect(dark) {
-                val style = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT)
+            val barsDark = dark || vm.current == Screen.Home
+            DisposableEffect(barsDark) {
+                val style = if (barsDark) SystemBarStyle.dark(AColor.TRANSPARENT)
                 else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose { }
@@ -48,7 +49,8 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = vm.stack.size > 1) { vm.pop() }
                 Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Bg) { pad ->
                     when (val s = vm.current) {
-                        Screen.Home -> HomeScreen(vm, pad)
+                        Screen.Home -> PileScreen(vm)
+                        Screen.Grid -> HomeScreen(vm, pad)
                         Screen.Search -> SearchScreen(vm, pad)
                         Screen.Settings -> SettingsScreen(vm, pad)
                         Screen.Focus -> FocusScreen(vm, pad)
