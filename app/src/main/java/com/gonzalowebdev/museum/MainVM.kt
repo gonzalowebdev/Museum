@@ -157,7 +157,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun applyMeta(id: Long, url: String, oldTitle: String, oldDesc: String, oldImage: String, oldSite: String, oldVideo: Boolean): Boolean {
-        val m = MetaFetcher.fetch(url)
+        val m = MetaFetcher.fetch(getApplication(), url)
         if (m.title.isBlank() && m.image.isBlank() && m.description.isBlank()) return false
         val img = if (m.image.isNotBlank()) MetaFetcher.downloadThumb(getApplication(), m.image, id) else oldImage
         if (oldImage.startsWith("/") && img != oldImage) runCatching { File(oldImage).delete() }
