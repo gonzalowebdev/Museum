@@ -11,25 +11,36 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 
 class MainActivity : ComponentActivity() {
     private val vm: MainVM by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
-        )
         super.onCreate(savedInstanceState)
         handle(intent)
         setContent {
-            MuseumTheme {
+            val theme by vm.theme.collectAsState()
+            val haptics by vm.haptics.collectAsState()
+            val dark = when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+
+            DisposableEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT)
+                else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose { }
+            }
+
+            MuseumTheme(dark, haptics) {
                 val snack = remember { SnackbarHostState() }
                 LaunchedEffect(Unit) {
                     vm.messages.collect { snack.showSnackbar(it, duration = SnackbarDuration.Short) }
@@ -39,7 +50,12 @@ class MainActivity : ComponentActivity() {
                     when (val s = vm.current) {
                         Screen.Home -> HomeScreen(vm, pad)
                         Screen.Search -> SearchScreen(vm, pad)
+                        Screen.Settings -> SettingsScreen(vm, pad)
+                        Screen.Focus -> FocusScreen(vm, pad)
+                        Screen.Record -> RecordScreen(vm, pad)
                         is Screen.Detail -> DetailScreen(vm, s.id, pad)
+                        is Screen.Note -> NoteScreen(vm, s.id, pad)
+                        is Screen.Cassette -> CassetteScreen(vm, s.id, pad)
                     }
                 }
             }
@@ -52,7 +68,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(i: Intent?) {
-        if (i?.action != Intent.ACTION_SEND) return
+        if (i == null) return
+        val openId = i.getLongExtra("item_id", -1L)
+        if (openId >= 0) {
+            vm.openById(openId)
+            i.removeExtra("item_id")
+            return
+        }
+        if (i.action != Intent.ACTION_SEND) return
         val type = i.type ?: return
         if (type.startsWith("image/")) {
             val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)

@@ -1,3 +1,4 @@
 <paths>
     <files-path name="images" path="images/" />
+    <files-path name="audio" path="audio/" />
 </paths>

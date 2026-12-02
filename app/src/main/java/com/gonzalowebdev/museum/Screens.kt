@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -29,7 +31,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,13 +47,24 @@ import java.util.Locale
 private val sortLabels = listOf("Más recientes primero", "Más antiguos primero", "Título A-Z", "Sitio A-Z")
 
 @Composable
+fun QuickAction(emoji: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val tap = rememberTap()
+    Column(
+        modifier.padding(end = 3.dp, bottom = 3.dp).neo(CardBg, 12.dp, 3.dp).clickable { tap(); onClick() }.padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(emoji, fontSize = 20.sp)
+        Text(label, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Ink, maxLines = 1)
+    }
+}
+
+@Composable
 fun HomeScreen(vm: MainVM, pad: PaddingValues) {
     val list by vm.items.collectAsState()
     val l1 by vm.line1.collectAsState()
     val l2 by vm.line2.collectAsState()
     val sort by vm.sort.collectAsState()
     var input by remember { mutableStateOf("") }
-    var showSettings by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
@@ -65,7 +77,7 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
     ) {
         item(span = StaggeredGridItemSpan.FullLine) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                NeoIconButton(Icons.Filled.Settings, "Ajustes") { showSettings = true }
+                NeoIconButton(Icons.Filled.Settings, "Ajustes") { vm.push(Screen.Settings) }
                 Spacer(Modifier.weight(1f))
                 NeoIconButton(Icons.Filled.Search, "Buscar") { vm.push(Screen.Search) }
             }
@@ -79,19 +91,20 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
         item(span = StaggeredGridItemSpan.FullLine) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp).neo(Color.White, 14.dp, 4.dp)
+                    Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp)
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BasicTextField(
                         value = input, onValueChange = { input = it }, singleLine = true,
                         textStyle = TextStyle(fontSize = 15.sp, color = Ink),
+                        cursorBrush = SolidColor(Ink),
                         modifier = Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Uri),
                         keyboardActions = KeyboardActions(onDone = { if (vm.saveInput(input)) input = "" }),
                         decorationBox = { inner ->
                             Box {
-                                if (input.isEmpty()) Text("Pega un enlace para guardarlo", color = Color.Gray, fontSize = 15.sp, maxLines = 1)
+                                if (input.isEmpty()) Text("Pega un enlace para guardarlo", color = Muted, fontSize = 15.sp, maxLines = 1)
                                 inner()
                             }
                         }
@@ -107,6 +120,14 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
             }
         }
         item(span = StaggeredGridItemSpan.FullLine) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickAction("💌", "Cartita", Modifier.weight(1f)) { vm.createNote() }
+                QuickAction("📼", "Cassette", Modifier.weight(1f)) { vm.push(Screen.Record) }
+                QuickAction("🎲", "Sorpréndeme", Modifier.weight(1f)) { vm.startFocus(true) }
+                QuickAction("🎯", "Enfoque", Modifier.weight(1f)) { vm.startFocus(false) }
+            }
+        }
+        item(span = StaggeredGridItemSpan.FullLine) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Guardados (${list.size})", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Ink, modifier = Modifier.weight(1f))
                 Text(
@@ -118,12 +139,12 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
         if (list.isEmpty()) {
             item(span = StaggeredGridItemSpan.FullLine) {
                 Text(
-                    "Todavía no hay nada. Comparte un enlace o una imagen desde cualquier app y elige Museum.",
-                    color = Color(0xFF555555), fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp)
+                    "Todavía no hay nada. Comparte un enlace o una imagen desde cualquier app y elige Museum, o escribe una cartita.",
+                    color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp)
                 )
             }
         }
-        items(list, key = { it.id }) { it -> ItemCard(it) { vm.push(Screen.Detail(it.id)) } }
+        items(list, key = { it.id }) { it -> ItemCard(it) { vm.open(it) } }
     }
 
     if (showSort) {
@@ -145,25 +166,6 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
             confirmButton = { TextButton(onClick = { showSort = false }) { Text("Cerrar", color = Ink) } }
         )
     }
-    if (showSettings) {
-        var a by remember { mutableStateOf(l1) }
-        var b by remember { mutableStateOf(l2) }
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            title = { Text("Título de inicio", fontWeight = FontWeight.Black) },
-            text = {
-                Column {
-                    OutlinedTextField(a, { a = it.take(24) }, label = { Text("Línea 1") }, singleLine = true)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(b, { b = it.take(24) }, label = { Text("Línea 2") }, singleLine = true)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Deja ambas vacías para ocultar el título.", fontSize = 12.sp, color = Color.Gray)
-                }
-            },
-            confirmButton = { TextButton(onClick = { vm.setTitleLines(a.trim(), b.trim()); showSettings = false }) { Text("Guardar", color = Ink, fontWeight = FontWeight.Bold) } },
-            dismissButton = { TextButton(onClick = { showSettings = false }) { Text("Cancelar", color = Ink) } }
-        )
-    }
 }
 
 @Composable
@@ -178,7 +180,7 @@ fun SearchScreen(vm: MainVM, pad: PaddingValues) {
     Column(Modifier.fillMaxSize().padding(pad)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp).neo(Color.White, 14.dp, 4.dp).padding(12.dp),
+                Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Filled.Search, null, tint = Ink)
@@ -186,10 +188,11 @@ fun SearchScreen(vm: MainVM, pad: PaddingValues) {
                 BasicTextField(
                     value = q, onValueChange = { vm.query.value = it }, singleLine = true,
                     textStyle = TextStyle(fontSize = 15.sp, color = Ink),
+                    cursorBrush = SolidColor(Ink),
                     modifier = Modifier.weight(1f).focusRequester(focus),
                     decorationBox = { inner ->
                         Box {
-                            if (q.isEmpty()) Text("Busca guardados o #etiquetas", color = Color.Gray, fontSize = 15.sp, maxLines = 1)
+                            if (q.isEmpty()) Text("Busca guardados o #etiquetas", color = Muted, fontSize = 15.sp, maxLines = 1)
                             inner()
                         }
                     }
@@ -212,6 +215,7 @@ fun SearchScreen(vm: MainVM, pad: PaddingValues) {
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         Stat(list.size, "Guardados")
+                        Stat(list.count { it.isLink }, "Links")
                         Stat(list.count { it.isImage }, "Imágenes")
                         Stat(tags.size, "Etiquetas")
                     }
@@ -221,7 +225,7 @@ fun SearchScreen(vm: MainVM, pad: PaddingValues) {
                         Column(Modifier.padding(top = 8.dp)) {
                             Text("ETIQUETAS", fontWeight = FontWeight.Black, fontSize = 13.sp, color = Ink)
                             Spacer(Modifier.height(8.dp))
-                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 tags.forEach { (t, n) -> TagChip("$t · $n", onClick = { vm.query.value = "#$t" }) }
                             }
                         }
@@ -231,15 +235,15 @@ fun SearchScreen(vm: MainVM, pad: PaddingValues) {
                     item(span = StaggeredGridItemSpan.FullLine) {
                         Text("GUARDADOS RECIENTES", fontWeight = FontWeight.Black, fontSize = 13.sp, color = Ink, modifier = Modifier.padding(top = 8.dp))
                     }
-                    items(list.sortedByDescending { it.createdAt }.take(6), key = { it.id }) { it -> ItemCard(it) { vm.push(Screen.Detail(it.id)) } }
+                    items(list.sortedByDescending { it.createdAt }.take(6), key = { it.id }) { it -> ItemCard(it) { vm.open(it) } }
                 }
             } else {
                 if (res.isEmpty()) {
                     item(span = StaggeredGridItemSpan.FullLine) {
-                        Text("Sin resultados.", color = Color(0xFF555555), modifier = Modifier.padding(vertical = 24.dp))
+                        Text("Sin resultados.", color = Muted, modifier = Modifier.padding(vertical = 24.dp))
                     }
                 }
-                items(res, key = { it.id }) { it -> ItemCard(it) { vm.push(Screen.Detail(it.id)) } }
+                items(res, key = { it.id }) { it -> ItemCard(it) { vm.open(it) } }
             }
         }
     }
@@ -248,160 +252,69 @@ fun SearchScreen(vm: MainVM, pad: PaddingValues) {
 @Composable
 private fun Stat(n: Int, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(n.toString(), fontSize = 28.sp, fontWeight = FontWeight.Black, color = Ink)
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(n.toString(), fontSize = 26.sp, fontWeight = FontWeight.Black, color = Black)
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Black)
     }
 }
 
-@Composable
-fun DetailScreen(vm: MainVM, id: Long, pad: PaddingValues) {
-    val flow = remember(id) { vm.item(id) }
-    val item by flow.collectAsState(initial = null)
-    item?.let { DetailContent(vm, it, pad) }
-}
-
-private fun shareItem(ctx: Context, item: Item) {
+// ---------- utilidades compartidas ----------
+fun shareItem(ctx: Context, item: Item) {
     val i = Intent(Intent.ACTION_SEND)
-    if (item.isImage) {
-        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.image))
-        i.type = "image/*"
-        i.putExtra(Intent.EXTRA_STREAM, uri)
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    } else {
-        i.type = "text/plain"
-        i.putExtra(Intent.EXTRA_TEXT, item.url)
+    when {
+        item.isImage -> {
+            i.type = "image/*"
+            i.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.image)))
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        item.isAudio -> {
+            i.type = "audio/mp4"
+            i.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.url)))
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        item.isNote -> {
+            i.type = "text/plain"
+            i.putExtra(Intent.EXTRA_TEXT, (item.title + "\n\n" + item.description).trim())
+        }
+        else -> {
+            i.type = "text/plain"
+            i.putExtra(Intent.EXTRA_TEXT, item.url)
+        }
     }
     ctx.startActivity(Intent.createChooser(i, null))
 }
 
+class Act(val icon: ImageVector, val label: String, val danger: Boolean = false, val onClick: () -> Unit)
+
 @Composable
-private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
-    val ctx = LocalContext.current
-    var editing by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf(item.title) }
-    var more by remember { mutableStateOf(false) }
-    var addTag by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
-    var full by remember { mutableStateOf(false) }
-    var notes by remember { mutableStateOf(item.notes) }
-
-    LaunchedEffect(notes) {
-        if (notes != item.notes) {
-            delay(600)
-            vm.setNotes(item.id, notes)
-        }
-    }
-
-    Column(
-        Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
-            Spacer(Modifier.weight(1f))
-            if (item.image.isNotBlank()) {
-                Text("Ampliar imagen", fontWeight = FontWeight.Bold, color = Ink, textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.clickable { full = true })
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        if (item.image.isNotBlank()) {
-            Box(
-                Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(Yellow, 16.dp, 4.dp)
-                    .heightIn(min = 140.dp).clickable { full = true }
+fun ActionBar(acts: List<Act>) {
+    val tap = rememberTap()
+    Row(Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).neo(CardBg, 14.dp, 3.dp).height(IntrinsicSize.Min)) {
+        acts.forEachIndexed { i, a ->
+            if (i > 0) VerticalDivider(color = Ink, thickness = 2.dp)
+            Column(
+                Modifier.weight(1f).clickable { tap(); a.onClick() }.padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                AsyncImage(model = imageModel(item), contentDescription = null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-        Column(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(Color.White, 16.dp, 4.dp).padding(16.dp)) {
-            Text(item.site, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF555555))
-            Spacer(Modifier.height(4.dp))
-            if (editing) {
-                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { title = item.title; editing = false }) { Text("Cancelar", color = Ink) }
-                    TextButton(onClick = { vm.rename(item.id, title); editing = false }) { Text("Guardar", color = Ink, fontWeight = FontWeight.Black) }
-                }
-            } else {
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(item.title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = Ink, modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                    NeoIconButton(Icons.Filled.Edit, "Editar título") { title = item.title; editing = true }
-                }
-            }
-            Text(
-                SimpleDateFormat("d MMM yyyy, HH:mm", Locale("es", "AR")).format(item.createdAt),
-                fontSize = 12.sp, color = Color(0xFF555555), modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-            )
-            if (!item.isImage) {
-                Row(
-                    Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).neo(Yellow, 14.dp, 3.dp)
-                        .clickable {
-                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
-                            catch (_: ActivityNotFoundException) { }
-                        }.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Abrir enlace", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Ink)
-                        Text(item.url, fontSize = 12.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text("↗", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Ink)
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ActionCell("Compartir", Modifier.weight(1f)) { shareItem(ctx, item) }
-                if (!item.isImage) ActionCell("Actualizar", Modifier.weight(1f)) { vm.refresh(item) }
-                ActionCell("Eliminar", Modifier.weight(1f), Pink) { confirm = true }
-            }
-            if (item.description.isNotBlank()) {
-                Spacer(Modifier.height(18.dp))
-                Text("DESCRIPCIÓN", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Color(0xFF555555))
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    item.description, fontSize = 15.sp, color = Ink,
-                    maxLines = if (more) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis
-                )
-                if (item.description.length > 220) {
-                    Text(
-                        if (more) "Ver menos" else "Ver más", fontWeight = FontWeight.Bold, color = Ink,
-                        textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.padding(top = 6.dp).clickable { more = !more }
-                    )
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            Text("ETIQUETAS", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Color(0xFF555555))
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item.tagList.forEach { t -> TagChip(t, onRemove = { vm.removeTag(item, t) }) }
-                Text(
-                    "+ Añadir", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Ink,
-                    modifier = Modifier.padding(end = 2.dp, bottom = 2.dp).neo(Color.White, 8.dp, 2.dp)
-                        .clickable { addTag = true }.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-            Text("NOTAS", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Color(0xFF555555))
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().neo(Cream, 12.dp, 0.dp).heightIn(min = 100.dp).padding(12.dp)) {
-                BasicTextField(
-                    value = notes, onValueChange = { notes = it },
-                    textStyle = TextStyle(fontSize = 15.sp, color = Ink),
-                    modifier = Modifier.fillMaxWidth(),
-                    decorationBox = { inner ->
-                        Box {
-                            if (notes.isEmpty()) Text("Toca para añadir notas…", color = Color(0xFF8A7F5C), fontSize = 15.sp)
-                            inner()
-                        }
-                    }
-                )
+                Icon(a.icon, a.label, tint = if (a.danger) Pink else Ink)
+                Text(a.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (a.danger) Pink else Ink)
             }
         }
-        Spacer(Modifier.height(24.dp))
     }
+}
 
+@Composable
+fun TagsSection(vm: MainVM, item: Item) {
+    var addTag by remember { mutableStateOf(false) }
+    Text("ETIQUETAS", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted)
+    Spacer(Modifier.height(8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item.tagList.forEach { t -> TagChip(t, onRemove = { vm.removeTag(item, t) }) }
+        Text(
+            "+ Añadir", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Ink,
+            modifier = Modifier.padding(end = 2.dp, bottom = 2.dp).neo(CardBg, 8.dp, 2.dp)
+                .clickable { addTag = true }.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
     if (addTag) {
         var t by remember { mutableStateOf("") }
         AlertDialog(
@@ -412,6 +325,161 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
             dismissButton = { TextButton(onClick = { addTag = false }) { Text("Cancelar", color = Ink) } }
         )
     }
+}
+
+@Composable
+private fun NotesSection(vm: MainVM, item: Item) {
+    var notes by remember { mutableStateOf(item.notes) }
+    LaunchedEffect(notes) {
+        if (notes != item.notes) {
+            delay(600)
+            vm.setNotes(item.id, notes)
+        }
+    }
+    Text("NOTAS", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted)
+    Spacer(Modifier.height(8.dp))
+    Box(Modifier.fillMaxWidth().neo(Cream, 12.dp, 0.dp).heightIn(min = 100.dp).padding(12.dp)) {
+        BasicTextField(
+            value = notes, onValueChange = { notes = it },
+            textStyle = TextStyle(fontSize = 15.sp, color = Ink), cursorBrush = SolidColor(Ink),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Box {
+                    if (notes.isEmpty()) Text("Toca para añadir notas…", color = Muted, fontSize = 15.sp)
+                    inner()
+                }
+            }
+        )
+    }
+}
+
+// ---------- detalle de link / imagen ----------
+@Composable
+fun DetailScreen(vm: MainVM, id: Long, pad: PaddingValues) {
+    val flow = remember(id) { vm.item(id) }
+    val item by flow.collectAsState(initial = null)
+    LaunchedEffect(id) { vm.markSeen(id) }
+    item?.let { DetailContent(vm, it, pad) }
+}
+
+@Composable
+private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
+    val ctx = LocalContext.current
+    val tap = rememberTap()
+    var editing by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf(item.title) }
+    var more by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var full by remember { mutableStateOf(false) }
+    val hasImage = item.image.isNotBlank()
+
+    val parts = item.description.split("\n\n", limit = 2)
+    val head = if (item.site == "Instagram" && parts.size == 2) parts[0] else null
+    val body = if (head != null) parts[1] else item.description
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = pad.calculateBottomPadding())) {
+        Box(Modifier.fillMaxWidth()) {
+            if (hasImage) {
+                AsyncImage(
+                    model = imageModel(item), contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(320.dp).clickable { full = true }
+                )
+                if (item.video) PlayBadge(72.dp, Modifier.align(Alignment.TopCenter).padding(top = 124.dp))
+            }
+            Column(Modifier.fillMaxWidth()) {
+                if (hasImage) Spacer(Modifier.height(272.dp)) else Spacer(Modifier.statusBarsPadding().height(76.dp))
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(end = 4.dp, bottom = 4.dp)
+                        .neo(CardBg, 20.dp, 4.dp).padding(16.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (item.isLink) {
+                            SiteBadge(hostOf(item.url), 22.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(item.site, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (editing) {
+                        OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth())
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { title = item.title; editing = false }) { Text("Cancelar", color = Ink) }
+                            TextButton(onClick = { vm.rename(item.id, title); editing = false }) { Text("Guardar", color = Ink, fontWeight = FontWeight.Black) }
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Text(item.title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = Ink, modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(8.dp))
+                            NeoIconButton(Icons.Filled.Edit, "Editar título") { title = item.title; editing = true }
+                        }
+                    }
+                    Text(
+                        SimpleDateFormat("d MMM yyyy, HH:mm", Locale("es", "AR")).format(item.createdAt),
+                        fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                    )
+                    if (item.isLink) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).neo(Yellow, 16.dp, 3.dp)
+                                .clickable {
+                                    tap()
+                                    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+                                    catch (_: ActivityNotFoundException) { }
+                                }.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Abrir enlace", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Black)
+                                Text(item.url, fontSize = 12.sp, color = Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text("↗", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Black)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    ActionBar(buildList {
+                        add(Act(Icons.Filled.Share, "Compartir") { shareItem(ctx, item) })
+                        if (item.isLink) add(Act(Icons.Filled.Refresh, "Actualizar") { vm.refresh(item) })
+                        add(Act(Icons.Filled.Delete, "Eliminar", true) { confirm = true })
+                    })
+                    if (item.description.isNotBlank()) {
+                        Spacer(Modifier.height(18.dp))
+                        Text("DESCRIPCIÓN", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted)
+                        Spacer(Modifier.height(6.dp))
+                        if (head != null) {
+                            Text(head, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Muted)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        if (body.isNotBlank()) {
+                            Text(
+                                body, fontSize = 15.sp, color = Ink,
+                                maxLines = if (more) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis
+                            )
+                            if (body.length > 220) {
+                                Text(
+                                    if (more) "Ver menos" else "Ver más", fontWeight = FontWeight.Bold, color = Ink,
+                                    textDecoration = TextDecoration.Underline,
+                                    modifier = Modifier.padding(top = 6.dp).clickable { more = !more }
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    TagsSection(vm, item)
+                    Spacer(Modifier.height(18.dp))
+                    NotesSection(vm, item)
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp).align(Alignment.TopCenter),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
+                Spacer(Modifier.weight(1f))
+                if (hasImage) NeoPill("Ampliar") { full = true }
+            }
+        }
+    }
+
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
@@ -421,7 +489,7 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar", color = Ink) } }
         )
     }
-    if (full && item.image.isNotBlank()) {
+    if (full && hasImage) {
         Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { full = false }) {
                 AsyncImage(model = imageModel(item), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
@@ -429,16 +497,8 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
                     Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(40.dp)
                         .background(Color.White, androidx.compose.foundation.shape.CircleShape).clickable { full = false },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Close, "Cerrar", tint = Ink) }
+                ) { Icon(Icons.Filled.Close, "Cerrar", tint = Black) }
             }
         }
     }
-}
-
-@Composable
-private fun ActionCell(label: String, modifier: Modifier, color: Color = Ink, onClick: () -> Unit) {
-    Box(
-        modifier.padding(end = 3.dp, bottom = 3.dp).neo(Color.White, 12.dp, 3.dp).clickable(onClick = onClick).padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center
-    ) { Text(label, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = color, textAlign = TextAlign.Center, maxLines = 1) }
 }

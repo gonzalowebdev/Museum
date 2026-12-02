@@ -3,24 +3,36 @@ package com.gonzalowebdev.museum
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 sealed interface Screen {
     data object Home : Screen
     data object Search : Screen
+    data object Settings : Screen
+    data object Focus : Screen
+    data object Record : Screen
     data class Detail(val id: Long) : Screen
+    data class Note(val id: Long) : Screen
+    data class Cassette(val id: Long) : Screen
 }
 
 class MainVM(app: Application) : AndroidViewModel(app) {
     private val dao = AppDb.get(app).dao()
     private val prefs = app.getSharedPreferences("museum", Context.MODE_PRIVATE)
 
+    // ---- navegación ----
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
     fun push(s: Screen) { stack.add(s) }
@@ -30,12 +42,51 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         stack.removeAt(stack.lastIndex)
     }
 
+    fun open(item: Item) {
+        push(
+            when (item.type) {
+                "note" -> Screen.Note(item.id)
+                "audio" -> Screen.Cassette(item.id)
+                else -> Screen.Detail(item.id)
+            }
+        )
+    }
+
+    fun openById(id: Long) {
+        viewModelScope.launch {
+            val item = dao.get(id) ?: return@launch
+            stack.clear()
+            stack.add(Screen.Home)
+            open(item)
+        }
+    }
+
+    // ---- preferencias ----
     val sort = MutableStateFlow(prefs.getInt("sort", 0))
     val query = MutableStateFlow("")
     val line1 = MutableStateFlow(prefs.getString("l1", "Guarda todo.") ?: "")
     val line2 = MutableStateFlow(prefs.getString("l2", "Vuelve cuando quieras.") ?: "")
+    val haptics = MutableStateFlow(prefs.getBoolean("haptics", true))
+    val theme = MutableStateFlow(prefs.getInt("theme", 0)) // 0 sistema, 1 claro, 2 oscuro
+    val remindDays = MutableStateFlow(prefs.getInt("remind", 0))
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
+    fun say(s: String) { messages.tryEmit(s) }
+
+    fun setSort(v: Int) { sort.value = v; prefs.edit().putInt("sort", v).apply() }
+    fun setHaptics(v: Boolean) { haptics.value = v; prefs.edit().putBoolean("haptics", v).apply() }
+    fun setTheme(v: Int) { theme.value = v; prefs.edit().putInt("theme", v).apply() }
+    fun setRemind(days: Int) {
+        remindDays.value = days
+        prefs.edit().putInt("remind", days).apply()
+        Reminders.apply(getApplication(), days)
+    }
+    fun setTitleLines(a: String, b: String) {
+        line1.value = a; line2.value = b
+        prefs.edit().putString("l1", a).putString("l2", b).apply()
+    }
+
+    // ---- datos ----
     val items: StateFlow<List<Item>> = combine(dao.all(), sort) { list, s ->
         when (s) {
             1 -> list.sortedBy { it.createdAt }
@@ -60,17 +111,21 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         list.flatMap { it.tagList }.groupingBy { it }.eachCount().toList().sortedBy { it.first.lowercase() }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private fun say(s: String) { messages.tryEmit(s) }
-
     fun item(id: Long): Flow<Item?> = dao.byId(id)
+    fun markSeen(id: Long) { viewModelScope.launch { dao.setSeen(id) } }
 
-    fun setSort(v: Int) { sort.value = v; prefs.edit().putInt("sort", v).apply() }
+    // ---- modo Enfoque / Sorpréndeme ----
+    var focusIds by mutableStateOf<List<Long>>(emptyList())
 
-    fun setTitleLines(a: String, b: String) {
-        line1.value = a; line2.value = b
-        prefs.edit().putString("l1", a).putString("l2", b).apply()
+    fun startFocus(random: Boolean) {
+        val all = items.value
+        if (all.isEmpty()) { say("Aún no hay nada guardado"); return }
+        focusIds = if (random) all.shuffled().map { it.id }
+        else (all.filter { !it.seen } + all.filter { it.seen }).map { it.id }
+        push(Screen.Focus)
     }
 
+    // ---- guardar links ----
     fun saveShared(text: String) {
         val u = Regex("https?://\\S+").find(text)?.value
         if (u == null) say("No encontré un enlace") else saveLink(u)
@@ -91,16 +146,42 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun saveLink(url: String) {
         viewModelScope.launch {
-            val clean = url.trimEnd('.', ',', ')', ';')
+            val clean = normalizeUrl(url.trimEnd('.', ',', ')', ';'))
             if (dao.idByUrl(clean) != null) { say("Ya estaba guardado"); return@launch }
             val host = hostOf(clean)
-            val id = dao.insert(Item(type = "link", url = clean, title = host, site = host))
+            val site = if (host.endsWith("instagram.com")) "Instagram" else host
+            val id = dao.insert(Item(type = "link", url = clean, title = site, site = site))
             say("Guardado")
-            val m = MetaFetcher.fetch(clean)
-            dao.setMeta(id, m.title.ifBlank { host }, m.site.ifBlank { host }, m.description, m.image)
+            applyMeta(id, clean, site, "", "", "", false)
         }
     }
 
+    private suspend fun applyMeta(id: Long, url: String, oldTitle: String, oldDesc: String, oldImage: String, oldSite: String, oldVideo: Boolean): Boolean {
+        val m = MetaFetcher.fetch(url)
+        if (m.title.isBlank() && m.image.isBlank() && m.description.isBlank()) return false
+        val img = if (m.image.isNotBlank()) MetaFetcher.downloadThumb(getApplication(), m.image, id) else oldImage
+        if (oldImage.startsWith("/") && img != oldImage) runCatching { File(oldImage).delete() }
+        dao.setMeta(
+            id,
+            m.title.ifBlank { oldTitle },
+            m.site.ifBlank { oldSite },
+            m.description.ifBlank { oldDesc },
+            img,
+            m.video || oldVideo
+        )
+        return true
+    }
+
+    fun refresh(item: Item) {
+        if (!item.isLink) return
+        viewModelScope.launch {
+            say("Actualizando…")
+            val ok = applyMeta(item.id, item.url, item.title, item.description, item.image, item.site, item.video)
+            say(if (ok) "Actualizado" else "No se pudo actualizar")
+        }
+    }
+
+    // ---- imágenes ----
     fun saveImage(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -116,6 +197,28 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- cartitas ----
+    fun createNote() {
+        viewModelScope.launch {
+            val id = dao.insert(Item(type = "note", site = "Cartita", seen = true))
+            push(Screen.Note(id))
+        }
+    }
+
+    fun setNote(id: Long, title: String, body: String) { viewModelScope.launch { dao.setNote(id, title, body) } }
+
+    // ---- cassettes ----
+    fun saveAudio(file: File, durationMs: Long, title: String, onSaved: (Long) -> Unit) {
+        viewModelScope.launch {
+            val t = title.trim().ifBlank { "Cassette " + SimpleDateFormat("d MMM", Locale("es", "AR")).format(Date()) }
+            val id = dao.insert(
+                Item(type = "audio", url = file.absolutePath, title = t, site = "Cassette", duration = durationMs, seen = true)
+            )
+            onSaved(id)
+        }
+    }
+
+    // ---- edición ----
     fun rename(id: Long, title: String) {
         val t = title.trim()
         if (t.isNotEmpty()) viewModelScope.launch { dao.setTitle(id, t) }
@@ -135,23 +238,10 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.setTags(item.id, item.tagList.filter { it != tag }.joinToString(",")) }
     }
 
-    fun refresh(item: Item) {
-        if (item.isImage) return
-        viewModelScope.launch {
-            say("Actualizando…")
-            val m = MetaFetcher.fetch(item.url)
-            if (m.title.isBlank() && m.image.isBlank()) { say("No se pudo actualizar"); return@launch }
-            dao.setMeta(
-                item.id, m.title.ifBlank { item.title }, m.site.ifBlank { item.site },
-                m.description.ifBlank { item.description }, m.image.ifBlank { item.image }
-            )
-            say("Actualizado")
-        }
-    }
-
     fun delete(item: Item) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (item.isImage) runCatching { File(item.image).delete() }
+            if (item.image.startsWith("/")) runCatching { File(item.image).delete() }
+            if (item.isAudio) runCatching { File(item.url).delete() }
             dao.delete(item.id)
         }
     }
