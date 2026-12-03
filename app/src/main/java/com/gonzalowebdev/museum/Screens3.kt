@@ -121,7 +121,7 @@ private fun ZoomableImage(item: Item, onTap: () -> Unit) {
 }
 
 @Composable
-private fun VideoPlayer(path: String, chrome: Boolean, onTap: () -> Unit) {
+private fun BoxScope.VideoPlayer(path: String, chrome: Boolean, onTap: () -> Unit) {
     var playing by remember { mutableStateOf(false) }
     var pos by remember { mutableFloatStateOf(0f) }
     var dur by remember { mutableFloatStateOf(1f) }
