@@ -48,7 +48,7 @@ class ReminderWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         if (list.isEmpty()) return Result.success()
         val unseen = list.filter { !it.seen }
         val pick = if (unseen.isNotEmpty()) unseen.random() else list.random()
-        val title = if (unseen.isNotEmpty()) "Tu baúl te espera" else "Un recuerdo del baúl"
+        val title = if (unseen.isNotEmpty()) "Tus recuerdos te esperan" else "Un recuerdo guardado"
         val text = if (unseen.isNotEmpty()) "Tienes ${unseen.size} guardados sin ver"
         else pick.title.ifBlank { "Algo que guardaste" }
 

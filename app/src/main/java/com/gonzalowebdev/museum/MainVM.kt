@@ -71,6 +71,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     val line1 = MutableStateFlow(prefs.getString("l1", "Guarda todo.") ?: "")
     val line2 = MutableStateFlow(prefs.getString("l2", "Vuelve cuando quieras.") ?: "")
     val haptics = MutableStateFlow(prefs.getBoolean("haptics", true))
+    val sounds = MutableStateFlow(prefs.getBoolean("sounds", true))
     val theme = MutableStateFlow(prefs.getInt("theme", 0)) // 0 sistema, 1 claro, 2 oscuro
     val remindDays = MutableStateFlow(prefs.getInt("remind", 0))
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -79,6 +80,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun setSort(v: Int) { sort.value = v; prefs.edit().putInt("sort", v).apply() }
     fun setHaptics(v: Boolean) { haptics.value = v; prefs.edit().putBoolean("haptics", v).apply() }
+    fun setSounds(v: Boolean) { sounds.value = v; prefs.edit().putBoolean("sounds", v).apply() }
     fun setTheme(v: Int) { theme.value = v; prefs.edit().putInt("theme", v).apply() }
     fun setRemind(days: Int) {
         remindDays.value = days

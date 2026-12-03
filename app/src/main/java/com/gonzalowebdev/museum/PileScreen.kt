@@ -45,6 +45,8 @@ fun PileScreen(vm: MainVM) {
     val ctx = LocalContext.current
     val all by vm.items.collectAsState()
     val tags by vm.tags.collectAsState()
+    val haptics by vm.haptics.collectAsState()
+    val sounds by vm.sounds.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("all") }
@@ -71,6 +73,8 @@ fun PileScreen(vm: MainVM) {
                 modifier = Modifier.fillMaxSize(),
                 update = { v ->
                     v.onOpen = { id -> vm.openItem(id) }
+                    v.hapticsOn = haptics
+                    v.soundsOn = sounds
                     v.setItems(all)
                     v.setFilter(filterIds)
                 }
@@ -78,7 +82,7 @@ fun PileScreen(vm: MainVM) {
 
             if (all.isEmpty()) {
                 Text(
-                    "Tu baúl está vacío.\nComparte un enlace o una imagen desde cualquier app y va a caer acá.",
+                    "Todavía no hay recuerdos.\nComparte un enlace o una imagen desde cualquier app y va a caer acá.",
                     color = Dim, fontSize = 15.sp, fontFamily = FontFamily.Serif,
                     modifier = Modifier.align(Alignment.Center).padding(40.dp)
                 )
@@ -104,7 +108,7 @@ fun PileScreen(vm: MainVM) {
                         .verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(20.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Baúl", fontFamily = FontFamily.Serif, fontSize = 28.sp, color = Amber, modifier = Modifier.weight(1f))
+                        Text("Recuerdos", fontFamily = FontFamily.Serif, fontSize = 28.sp, color = Amber, modifier = Modifier.weight(1f))
                         Icon(Icons.Filled.Close, "Cerrar", tint = Dim, modifier = Modifier.size(28.dp).clickable { menu = false })
                     }
                     Spacer(Modifier.height(16.dp))
@@ -115,7 +119,7 @@ fun PileScreen(vm: MainVM) {
                             modifier = Modifier.fillMaxWidth(),
                             decorationBox = { inner ->
                                 Box {
-                                    if (query.isEmpty()) Text("Buscar en el baúl", color = Dim, fontSize = 16.sp)
+                                    if (query.isEmpty()) Text("Buscar recuerdos", color = Dim, fontSize = 16.sp)
                                     inner()
                                 }
                             }
@@ -178,7 +182,7 @@ fun PileScreen(vm: MainVM) {
                     Divider()
                     MenuRow("Nueva cartita") { menu = false; vm.createNote() }
                     MenuRow("Nuevo cassette") { menu = false; vm.push(Screen.Record) }
-                    MenuRow("Mezclar el baúl") { menu = false; pile.shuffle() }
+                    MenuRow("Mezclar recuerdos") { menu = false; pile.shuffle() }
                     MenuRow("Sorpréndeme") { menu = false; all.randomOrNull()?.let { vm.open(it) } }
                     MenuRow("Modo enfoque") { menu = false; vm.startFocus(false) }
                     MenuRow("Ver como lista") { menu = false; vm.push(Screen.Grid) }

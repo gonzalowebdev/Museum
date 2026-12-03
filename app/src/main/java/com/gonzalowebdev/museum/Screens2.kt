@@ -190,6 +190,7 @@ private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onC
 @Composable
 fun SettingsScreen(vm: MainVM, pad: PaddingValues) {
     val haptics by vm.haptics.collectAsState()
+    val sounds by vm.sounds.collectAsState()
     val theme by vm.theme.collectAsState()
     val remind by vm.remindDays.collectAsState()
     val l1 by vm.line1.collectAsState()
@@ -210,7 +211,9 @@ fun SettingsScreen(vm: MainVM, pad: PaddingValues) {
         Text("PREFERENCIAS", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 16.dp, 4.dp).padding(16.dp)) {
-            SettingSwitch("Respuesta háptica", "Vibrar al realizar acciones y selecciones", haptics) { vm.setHaptics(it) }
+            SettingSwitch("Respuesta háptica", "Vibrar al realizar acciones y al jugar con los recuerdos", haptics) { vm.setHaptics(it) }
+            HorizontalDivider(color = Ink.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 8.dp))
+            SettingSwitch("Sonidos", "Golpes y roces al mover los recuerdos", sounds) { vm.setSounds(it) }
             HorizontalDivider(color = Ink.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 8.dp))
             Text("Modo oscuro", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
             Spacer(Modifier.height(8.dp))
