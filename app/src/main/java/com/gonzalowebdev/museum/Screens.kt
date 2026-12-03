@@ -266,6 +266,11 @@ fun shareItem(ctx: Context, item: Item) {
             i.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.image)))
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        item.isVideoFile -> {
+            i.type = "video/*"
+            i.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.url)))
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         item.isAudio -> {
             i.type = "audio/mp4"
             i.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.url)))
@@ -353,7 +358,7 @@ private fun NotesSection(vm: MainVM, item: Item) {
     }
 }
 
-// ---------- detalle de link / imagen ----------
+// ---------- detalle de link / imagen / video ----------
 @Composable
 fun DetailScreen(vm: MainVM, id: Long, pad: PaddingValues) {
     val flow = remember(id) { vm.item(id) }
@@ -370,7 +375,6 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
     var title by remember { mutableStateOf(item.title) }
     var more by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    var full by remember { mutableStateOf(false) }
     val hasImage = item.image.isNotBlank()
 
     val parts = item.description.split("\n\n", limit = 2)
@@ -378,96 +382,20 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
     val body = if (head != null) parts[1] else item.description
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = pad.calculateBottomPadding())) {
-        Box(Modifier.fillMaxWidth()) {
-            if (hasImage) {
-                AsyncImage(
-                    model = imageModel(item), contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(320.dp).clickable { full = true }
-                )
-                if (item.video) PlayBadge(72.dp, Modifier.align(Alignment.TopCenter).padding(top = 124.dp))
-            }
+        // la imagen se muestra completa, con su proporción original (nada recortado)
+        Box(Modifier.fillMaxWidth().then(if (hasImage) Modifier.background(Color.Black) else Modifier)) {
             Column(Modifier.fillMaxWidth()) {
-                if (hasImage) Spacer(Modifier.height(272.dp)) else Spacer(Modifier.statusBarsPadding().height(76.dp))
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(end = 4.dp, bottom = 4.dp)
-                        .neo(CardBg, 20.dp, 4.dp).padding(16.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (item.isLink) {
-                            SiteBadge(hostOf(item.url), 22.dp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(item.site, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink)
+                Spacer(Modifier.statusBarsPadding().height(72.dp))
+                if (hasImage) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        AsyncImage(
+                            model = imageModel(item), contentDescription = null, contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 560.dp)
+                                .clickable { vm.push(Screen.Viewer(item.id)) }
+                        )
+                        if (item.video) PlayBadge(72.dp)
                     }
-                    Spacer(Modifier.height(8.dp))
-                    if (editing) {
-                        OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth())
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { title = item.title; editing = false }) { Text("Cancelar", color = Ink) }
-                            TextButton(onClick = { vm.rename(item.id, title); editing = false }) { Text("Guardar", color = Ink, fontWeight = FontWeight.Black) }
-                        }
-                    } else {
-                        Row(verticalAlignment = Alignment.Top) {
-                            Text(item.title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = Ink, modifier = Modifier.weight(1f))
-                            Spacer(Modifier.width(8.dp))
-                            NeoIconButton(Icons.Filled.Edit, "Editar título") { title = item.title; editing = true }
-                        }
-                    }
-                    Text(
-                        SimpleDateFormat("d MMM yyyy, HH:mm", Locale("es", "AR")).format(item.createdAt),
-                        fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-                    )
-                    if (item.isLink) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).neo(Yellow, 16.dp, 3.dp)
-                                .clickable {
-                                    tap()
-                                    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
-                                    catch (_: ActivityNotFoundException) { }
-                                }.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Abrir enlace", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Black)
-                                Text(item.url, fontSize = 12.sp, color = Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Text("↗", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Black)
-                        }
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    ActionBar(buildList {
-                        add(Act(Icons.Filled.Share, "Compartir") { shareItem(ctx, item) })
-                        if (item.isLink) add(Act(Icons.Filled.Refresh, "Actualizar") { vm.refresh(item) })
-                        add(Act(Icons.Filled.Delete, "Eliminar", true) { confirm = true })
-                    })
-                    if (item.description.isNotBlank()) {
-                        Spacer(Modifier.height(18.dp))
-                        Text("DESCRIPCIÓN", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted)
-                        Spacer(Modifier.height(6.dp))
-                        if (head != null) {
-                            Text(head, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Muted)
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        if (body.isNotBlank()) {
-                            Text(
-                                body, fontSize = 15.sp, color = Ink,
-                                maxLines = if (more) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis
-                            )
-                            if (body.length > 220) {
-                                Text(
-                                    if (more) "Ver menos" else "Ver más", fontWeight = FontWeight.Bold, color = Ink,
-                                    textDecoration = TextDecoration.Underline,
-                                    modifier = Modifier.padding(top = 6.dp).clickable { more = !more }
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    TagsSection(vm, item)
-                    Spacer(Modifier.height(18.dp))
-                    NotesSection(vm, item)
                 }
-                Spacer(Modifier.height(24.dp))
             }
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp).align(Alignment.TopCenter),
@@ -475,9 +403,96 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
             ) {
                 NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
                 Spacer(Modifier.weight(1f))
-                if (hasImage) NeoPill("Ampliar") { full = true }
+                if (hasImage) NeoPill(if (item.isVideoFile) "Reproducir" else "Ver completa") { vm.push(Screen.Viewer(item.id)) }
             }
         }
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp).padding(end = 4.dp, bottom = 4.dp)
+                .neo(CardBg, 20.dp, 4.dp).padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (item.isLink) {
+                    SiteBadge(hostOf(item.url), 22.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(item.site, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink)
+            }
+            Spacer(Modifier.height(8.dp))
+            if (editing) {
+                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { title = item.title; editing = false }) { Text("Cancelar", color = Ink) }
+                    TextButton(onClick = { vm.rename(item.id, title); editing = false }) { Text("Guardar", color = Ink, fontWeight = FontWeight.Black) }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(item.title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = Ink, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    NeoIconButton(Icons.Filled.Edit, "Editar título") { title = item.title; editing = true }
+                }
+            }
+            Text(
+                SimpleDateFormat("d MMM yyyy, HH:mm", Locale("es", "AR")).format(item.createdAt),
+                fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+            )
+            if (item.isLink) {
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).neo(Yellow, 16.dp, 3.dp)
+                        .clickable {
+                            tap()
+                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+                            catch (_: ActivityNotFoundException) { }
+                        }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Abrir enlace", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Black)
+                        Text(item.url, fontSize = 12.sp, color = Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text("↗", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Black)
+                }
+                Spacer(Modifier.height(12.dp))
+            } else if (item.isVideoFile) {
+                Box(
+                    Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).neo(Yellow, 16.dp, 3.dp)
+                        .clickable { tap(); vm.push(Screen.Viewer(item.id)) }.padding(14.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("▶  Reproducir en pantalla completa", fontWeight = FontWeight.Black, fontSize = 16.sp, color = Black) }
+                Spacer(Modifier.height(12.dp))
+            }
+            ActionBar(buildList {
+                add(Act(Icons.Filled.Share, "Compartir") { shareItem(ctx, item) })
+                if (item.isLink) add(Act(Icons.Filled.Refresh, "Actualizar") { vm.refresh(item) })
+                add(Act(Icons.Filled.Delete, "Eliminar", true) { confirm = true })
+            })
+            if (item.description.isNotBlank()) {
+                Spacer(Modifier.height(18.dp))
+                Text("DESCRIPCIÓN", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted)
+                Spacer(Modifier.height(6.dp))
+                if (head != null) {
+                    Text(head, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Muted)
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (body.isNotBlank()) {
+                    Text(
+                        body, fontSize = 15.sp, color = Ink,
+                        maxLines = if (more) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis
+                    )
+                    if (body.length > 220) {
+                        Text(
+                            if (more) "Ver menos" else "Ver más", fontWeight = FontWeight.Bold, color = Ink,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.padding(top = 6.dp).clickable { more = !more }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            TagsSection(vm, item)
+            Spacer(Modifier.height(18.dp))
+            NotesSection(vm, item)
+        }
+        Spacer(Modifier.height(8.dp))
     }
 
     if (confirm) {
@@ -488,17 +503,5 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
             confirmButton = { TextButton(onClick = { confirm = false; vm.pop(); vm.delete(item) }) { Text("Eliminar", color = Pink, fontWeight = FontWeight.Bold) } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar", color = Ink) } }
         )
-    }
-    if (full && hasImage) {
-        Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(Color.Black).clickable { full = false }) {
-                AsyncImage(model = imageModel(item), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                Box(
-                    Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(40.dp)
-                        .background(Color.White, androidx.compose.foundation.shape.CircleShape).clickable { full = false },
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Close, "Cerrar", tint = Black) }
-            }
-        }
     }
 }

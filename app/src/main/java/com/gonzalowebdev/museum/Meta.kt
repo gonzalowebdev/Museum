@@ -271,6 +271,25 @@ return JSON.stringify(o);})()
         return head + "\n\n" + caption.trim()
     }
 
+    /** Baja una imagen remota a memoria (máx. ~1200 px de ancho). */
+    suspend fun fetchBitmap(remote: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            val c = URL(remote).openConnection() as HttpURLConnection
+            c.connectTimeout = 10000
+            c.readTimeout = 15000
+            c.setRequestProperty("User-Agent", CHROME)
+            val bytes = c.inputStream.use { it.readBytes() }
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            var sample = 1
+            while (o.outWidth / (sample * 2) >= 1200) sample *= 2
+            val d = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, d)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** Descarga la miniatura al almacenamiento de la app (los links de la CDN de Instagram caducan). */
     suspend fun downloadThumb(ctx: Context, remote: String, id: Long): String = withContext(Dispatchers.IO) {
         try {

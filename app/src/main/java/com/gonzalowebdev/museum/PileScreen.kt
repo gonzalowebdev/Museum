@@ -128,7 +128,7 @@ fun PileScreen(vm: MainVM) {
                     Spacer(Modifier.height(16.dp))
                     Label("TIPO")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("all" to "Todo", "link" to "Links", "image" to "Imágenes", "note" to "Cartitas", "audio" to "Cassettes").forEach { (k, n) ->
+                        listOf("all" to "Todo", "link" to "Links", "image" to "Imágenes", "video" to "Videos", "note" to "Cartitas", "audio" to "Cassettes").forEach { (k, n) ->
                             Chip(n, type == k) { type = k }
                         }
                     }

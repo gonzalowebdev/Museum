@@ -558,7 +558,19 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
         }
     }
 
+    /** Al mezclar con fuerza, algunos recuerdos salen de la vista y entran otros que estaban ocultos. */
+    private fun rotateHidden() {
+        val hidden = allItems.filter { it.id !in activeIds }
+        if (hidden.isEmpty()) return
+        val drop = pieces.filter { it.item.id !in frontIds }.shuffled(rnd).take(min(18, hidden.size)).map { it.item.id }.toSet()
+        if (drop.isEmpty()) return
+        val pick = hidden.shuffled(rnd).take(drop.size).map { it.id }
+        activeIds = (activeIds - drop) + pick
+        reconcile()
+    }
+
     private fun shake(mag: Float) {
+        if (mag >= 20f) rotateHidden()
         val s = min(mag, 35f) * 0.36f
         for (p in pieces) {
             val m = p.body.mass

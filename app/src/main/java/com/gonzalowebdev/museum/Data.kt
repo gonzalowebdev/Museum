@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-/** type: link | image | note | audio */
+/** type: link | image | video | note | audio */
 @Entity(tableName = "items")
 data class Item(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -28,6 +28,7 @@ val Item.isImage: Boolean get() = type == "image"
 val Item.isLink: Boolean get() = type == "link"
 val Item.isNote: Boolean get() = type == "note"
 val Item.isAudio: Boolean get() = type == "audio"
+val Item.isVideoFile: Boolean get() = type == "video"
 val Item.tagList: List<String> get() = tags.split(",").filter { it.isNotBlank() }
 
 @Dao

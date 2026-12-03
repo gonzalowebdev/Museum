@@ -5,6 +5,8 @@ import android.graphics.Color as AColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.ViewGroup
+import java.lang.ref.WeakReference
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -27,6 +29,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        vm.hostRoot = WeakReference(findViewById<ViewGroup>(android.R.id.content))
         handle(intent)
         setContent {
             val theme by vm.theme.collectAsState()
@@ -56,6 +59,7 @@ class MainActivity : ComponentActivity() {
                         Screen.Focus -> FocusScreen(vm, pad)
                         Screen.Record -> RecordScreen(vm, pad)
                         is Screen.Detail -> DetailScreen(vm, s.id, pad)
+                        is Screen.Viewer -> ViewerScreen(vm, s.id)
                         is Screen.Note -> NoteScreen(vm, s.id, pad)
                         is Screen.Cassette -> CassetteScreen(vm, s.id, pad)
                     }
@@ -79,7 +83,11 @@ class MainActivity : ComponentActivity() {
         }
         if (i.action != Intent.ACTION_SEND) return
         val type = i.type ?: return
-        if (type.startsWith("image/")) {
+        if (type.startsWith("video/")) {
+            val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)
+            uri?.let { vm.saveVideo(it) }
+        } else if (type.startsWith("image/")) {
             val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)
             uri?.let { vm.saveImage(it) }

@@ -2,7 +2,10 @@ package com.gonzalowebdev.museum
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.view.ViewGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -12,7 +15,10 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,6 +31,7 @@ sealed interface Screen {
     data object Focus : Screen
     data object Record : Screen
     data class Detail(val id: Long) : Screen
+    data class Viewer(val id: Long) : Screen
     data class Note(val id: Long) : Screen
     data class Cassette(val id: Long) : Screen
 }
@@ -35,6 +42,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     // ---- navegación ----
     var pile: PileView? = null
+    var hostRoot: WeakReference<ViewGroup>? = null
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
     fun push(s: Screen) { stack.add(s) }
@@ -162,7 +170,34 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Tuits: se guardan como la captura rectangular del tuit. */
+    private suspend fun tweetMeta(id: Long, url: String, oldTitle: String, oldDesc: String, oldImage: String): Boolean {
+        val tid = TweetCapture.idOf(url) ?: return false
+        val data = TweetCapture.oembed(url)
+        var bmp: Bitmap? = hostRoot?.get()?.let { TweetCapture.webCapture(it, tid) }
+        if (bmp == null && data != null) {
+            val m = MetaFetcher.fetch(getApplication(), url)
+            val media = if (m.image.isNotBlank()) MetaFetcher.fetchBitmap(m.image) else null
+            bmp = TweetCapture.card(data, media)
+        }
+        if (bmp == null) return false
+        val dir = File(getApplication<Application>().filesDir, "thumbs").apply { mkdirs() }
+        val f = File(dir, "tw_${id}_${System.currentTimeMillis()}.png")
+        withContext(Dispatchers.IO) { FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        if (oldImage.startsWith("/") && oldImage != f.absolutePath) runCatching { File(oldImage).delete() }
+        dao.setMeta(
+            id,
+            data?.let { "${it.author} en X" } ?: oldTitle,
+            "X",
+            data?.text?.ifBlank { oldDesc } ?: oldDesc,
+            f.absolutePath,
+            false
+        )
+        return true
+    }
+
     private suspend fun applyMeta(id: Long, url: String, oldTitle: String, oldDesc: String, oldImage: String, oldSite: String, oldVideo: Boolean): Boolean {
+        if (TweetCapture.idOf(url) != null && tweetMeta(id, url, oldTitle, oldDesc, oldImage)) return true
         val m = MetaFetcher.fetch(getApplication(), url)
         if (m.title.isBlank() && m.image.isBlank() && m.description.isBlank()) return false
         val img = if (m.image.isNotBlank()) MetaFetcher.downloadThumb(getApplication(), m.image, id) else oldImage
@@ -199,6 +234,39 @@ class MainVM(app: Application) : AndroidViewModel(app) {
                 say("Imagen guardada")
             } catch (e: Exception) {
                 say("No pude guardar la imagen")
+            }
+        }
+    }
+
+    // ---- videos (se guarda una copia para poder verlos completos) ----
+    fun saveVideo(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val ctx = getApplication<Application>()
+                val dir = File(ctx.filesDir, "videos").apply { mkdirs() }
+                val ext = ctx.contentResolver.getType(uri)?.substringAfter('/')?.takeIf { it.isNotBlank() && it.length < 6 } ?: "mp4"
+                val f = File(dir, "vid_${System.currentTimeMillis()}.$ext")
+                ctx.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                val mmr = MediaMetadataRetriever()
+                var dur = 0L
+                var thumb = ""
+                try {
+                    mmr.setDataSource(f.absolutePath)
+                    dur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    val frame = mmr.getFrameAtTime(minOf(dur * 250L, 2_000_000L), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    if (frame != null) {
+                        val td = File(ctx.filesDir, "thumbs").apply { mkdirs() }
+                        val tf = File(td, "v_${System.currentTimeMillis()}.jpg")
+                        FileOutputStream(tf).use { frame.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                        thumb = tf.absolutePath
+                    }
+                } finally {
+                    runCatching { mmr.release() }
+                }
+                dao.insert(Item(type = "video", url = f.absolutePath, title = "Video", site = "Video", image = thumb, video = true, duration = dur))
+                say("Video guardado")
+            } catch (e: Exception) {
+                say("No pude guardar el video")
             }
         }
     }
@@ -247,7 +315,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     fun delete(item: Item) {
         viewModelScope.launch(Dispatchers.IO) {
             if (item.image.startsWith("/")) runCatching { File(item.image).delete() }
-            if (item.isAudio) runCatching { File(item.url).delete() }
+            if (item.isAudio || item.isVideoFile) runCatching { File(item.url).delete() }
             dao.delete(item.id)
         }
     }
