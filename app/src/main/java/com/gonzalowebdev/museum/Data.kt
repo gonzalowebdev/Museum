@@ -14,7 +14,7 @@ data class Item(
     val url: String = "",          // link: enlace; audio: ruta del archivo
     val title: String = "",
     val site: String = "",
-    val description: String = "",  // link: descripción; note: cuerpo de la cartita
+    val description: String = "",  // link: descripción; note: cuerpo de la nota
     val image: String = "",        // ruta local (empieza con /) o URL remota
     val notes: String = "",
     val tags: String = "",
@@ -44,6 +44,7 @@ interface ItemDao {
     @Query("UPDATE items SET notes = :v WHERE id = :id") suspend fun setNotes(id: Long, v: String)
     @Query("UPDATE items SET tags = :v WHERE id = :id") suspend fun setTags(id: Long, v: String)
     @Query("UPDATE items SET seen = 1 WHERE id = :id") suspend fun setSeen(id: Long)
+    @Query("UPDATE items SET site = 'Nota' WHERE type = 'note' AND site = 'Cartita'") suspend fun renameNoteSite()
     @Query("UPDATE items SET title = :t, description = :d WHERE id = :id") suspend fun setNote(id: Long, t: String, d: String)
     @Query("UPDATE items SET title = :t, site = :s, description = :d, image = :i, video = :v WHERE id = :id")
     suspend fun setMeta(id: Long, t: String, s: String, d: String, i: String, v: Boolean)

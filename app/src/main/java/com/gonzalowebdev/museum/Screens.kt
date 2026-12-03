@@ -12,9 +12,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,13 +44,14 @@ import java.util.Locale
 private val sortLabels = listOf("Más recientes primero", "Más antiguos primero", "Título A-Z", "Sitio A-Z")
 
 @Composable
-fun QuickAction(emoji: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberTap()
     Column(
         modifier.padding(end = 3.dp, bottom = 3.dp).neo(CardBg, 12.dp, 3.dp).clickable { tap(); onClick() }.padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(emoji, fontSize = 20.sp)
+        Icon(icon, label, tint = Ink, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(4.dp))
         Text(label, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Ink, maxLines = 1)
     }
 }
@@ -77,9 +75,9 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
     ) {
         item(span = StaggeredGridItemSpan.FullLine) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                NeoIconButton(Icons.Filled.Settings, "Ajustes") { vm.push(Screen.Settings) }
+                NeoIconButton(AppIcons.Settings, "Ajustes") { vm.push(Screen.Settings) }
                 Spacer(Modifier.weight(1f))
-                NeoIconButton(Icons.Filled.Search, "Buscar") { vm.push(Screen.Search) }
+                NeoIconButton(AppIcons.Search, "Buscar") { vm.push(Screen.Search) }
             }
         }
         item(span = StaggeredGridItemSpan.FullLine) {
@@ -116,15 +114,15 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                NeoIconButton(Icons.Filled.Add, "Guardar", Yellow) { if (vm.saveInput(input)) input = "" }
+                NeoIconButton(AppIcons.Add, "Guardar", Yellow) { if (vm.saveInput(input)) input = "" }
             }
         }
         item(span = StaggeredGridItemSpan.FullLine) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickAction("💌", "Cartita", Modifier.weight(1f)) { vm.createNote() }
-                QuickAction("📼", "Cassette", Modifier.weight(1f)) { vm.push(Screen.Record) }
-                QuickAction("🎲", "Sorpréndeme", Modifier.weight(1f)) { vm.startFocus(true) }
-                QuickAction("🎯", "Enfoque", Modifier.weight(1f)) { vm.startFocus(false) }
+                QuickAction(AppIcons.Note, "Nota", Modifier.weight(1f)) { vm.createNote() }
+                QuickAction(AppIcons.Cassette, "Cassette", Modifier.weight(1f)) { vm.push(Screen.Record) }
+                QuickAction(AppIcons.Dice, "Sorpréndeme", Modifier.weight(1f)) { vm.startFocus(true) }
+                QuickAction(AppIcons.Target, "Enfoque", Modifier.weight(1f)) { vm.startFocus(false) }
             }
         }
         item(span = StaggeredGridItemSpan.FullLine) {
@@ -139,7 +137,7 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
         if (list.isEmpty()) {
             item(span = StaggeredGridItemSpan.FullLine) {
                 Text(
-                    "Todavía no hay nada. Comparte un enlace o una imagen desde cualquier app y elige Museum, o escribe una cartita.",
+                    "Todavía no hay nada. Comparte un enlace o una imagen desde cualquier app y elige Museum, o escribe una nota.",
                     color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp)
                 )
             }
@@ -154,12 +152,15 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
             text = {
                 Column {
                     sortLabels.forEachIndexed { i, label ->
-                        Text(
-                            (if (i == sort) "✓  " else "     ") + label,
-                            fontWeight = if (i == sort) FontWeight.Black else FontWeight.Medium,
-                            fontSize = 16.sp,
-                            modifier = Modifier.fillMaxWidth().clickable { vm.setSort(i); showSort = false }.padding(vertical = 12.dp)
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().clickable { vm.setSort(i); showSort = false }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (i == sort) Icon(AppIcons.Check, null, tint = Ink, modifier = Modifier.size(20.dp))
+                            else Spacer(Modifier.width(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(label, fontWeight = if (i == sort) FontWeight.Black else FontWeight.Medium, fontSize = 16.sp, color = Ink)
+                        }
                     }
                 }
             },
@@ -183,7 +184,7 @@ fun SearchScreen(vm: MainVM, pad: PaddingValues) {
                 Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Search, null, tint = Ink)
+                Icon(AppIcons.Search, null, tint = Ink)
                 Spacer(Modifier.width(8.dp))
                 BasicTextField(
                     value = q, onValueChange = { vm.query.value = it }, singleLine = true,
@@ -401,7 +402,7 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
                 Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp).align(Alignment.TopCenter),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
+                NeoIconButton(AppIcons.Back, "Volver") { vm.pop() }
                 Spacer(Modifier.weight(1f))
                 if (hasImage) NeoPill(if (item.isVideoFile) "Reproducir" else "Ver completa") { vm.push(Screen.Viewer(item.id)) }
             }
@@ -428,7 +429,7 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
                 Row(verticalAlignment = Alignment.Top) {
                     Text(item.title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = Ink, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
-                    NeoIconButton(Icons.Filled.Edit, "Editar título") { title = item.title; editing = true }
+                    NeoIconButton(AppIcons.Edit, "Editar título") { title = item.title; editing = true }
                 }
             }
             Text(
@@ -449,7 +450,7 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
                         Text("Abrir enlace", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Black)
                         Text(item.url, fontSize = 12.sp, color = Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text("↗", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Black)
+                    Icon(AppIcons.External, null, tint = Black, modifier = Modifier.size(26.dp))
                 }
                 Spacer(Modifier.height(12.dp))
             } else if (item.isVideoFile) {
@@ -457,13 +458,13 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
                     Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).neo(Yellow, 16.dp, 3.dp)
                         .clickable { tap(); vm.push(Screen.Viewer(item.id)) }.padding(14.dp),
                     contentAlignment = Alignment.Center
-                ) { Text("▶  Reproducir en pantalla completa", fontWeight = FontWeight.Black, fontSize = 16.sp, color = Black) }
+                ) { IconLabel(AppIcons.Play, "Reproducir en pantalla completa", Black) }
                 Spacer(Modifier.height(12.dp))
             }
             ActionBar(buildList {
-                add(Act(Icons.Filled.Share, "Compartir") { shareItem(ctx, item) })
-                if (item.isLink) add(Act(Icons.Filled.Refresh, "Actualizar") { vm.refresh(item) })
-                add(Act(Icons.Filled.Delete, "Eliminar", true) { confirm = true })
+                add(Act(AppIcons.Share, "Compartir") { shareItem(ctx, item) })
+                if (item.isLink) add(Act(AppIcons.Refresh, "Actualizar") { vm.refresh(item) })
+                add(Act(AppIcons.Trash, "Eliminar", true) { confirm = true })
             })
             if (item.description.isNotBlank()) {
                 Spacer(Modifier.height(18.dp))

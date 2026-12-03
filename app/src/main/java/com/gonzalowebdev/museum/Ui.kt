@@ -151,7 +151,7 @@ fun TagChip(text: String, onClick: (() -> Unit)? = null, onRemove: (() -> Unit)?
         Text("#$text", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Black)
         if (onRemove != null) {
             Spacer(Modifier.width(8.dp))
-            Text("✕", fontWeight = FontWeight.Black, fontSize = 13.sp, color = Black, modifier = Modifier.clickable(onClick = onRemove))
+            Icon(AppIcons.Close, "Quitar", tint = Black, modifier = Modifier.size(14.dp).clickable(onClick = onRemove))
         }
     }
 }
@@ -190,18 +190,19 @@ fun SiteBadge(host: String, dp: Dp = 18.dp) {
             drawCircle(Color.White, w * 0.04f, Offset(w * 0.69f, w * 0.31f))
         }
     } else {
-        val (c, t) = when {
-            h.contains("tiktok") -> Color(0xFF111111) to "♪"
-            h.contains("pinterest") || h.contains("pin.it") -> Color(0xFFE60023) to "P"
-            h.contains("youtu") -> Color(0xFFFF0000) to "▶"
-            h.contains("twitter") || h == "x.com" -> Color(0xFF111111) to "X"
-            h.contains("facebook") || h.contains("fb.") -> Color(0xFF1877F2) to "f"
-            h.contains("reddit") -> Color(0xFFFF4500) to "R"
-            h.contains("spotify") -> Color(0xFF1DB954) to "S"
-            else -> Yellow to host.take(1).uppercase()
+        val (c, mark) = when {
+            h.contains("tiktok") -> Color(0xFF111111) to AppIcons.MarkTikTok
+            h.contains("pinterest") || h.contains("pin.it") -> Color(0xFFE60023) to AppIcons.MarkPinterest
+            h.contains("youtu") -> Color(0xFFFF0000) to AppIcons.MarkYoutube
+            h.contains("twitter") || h == "x.com" -> Color(0xFF111111) to AppIcons.MarkX
+            h.contains("facebook") || h.contains("fb.") -> Color(0xFF1877F2) to AppIcons.MarkFacebook
+            h.contains("reddit") -> Color(0xFFFF4500) to AppIcons.MarkReddit
+            h.contains("spotify") -> Color(0xFF1DB954) to AppIcons.MarkSpotify
+            else -> Yellow to null
         }
         Box(Modifier.size(dp).background(c, RoundedCornerShape(dp * 0.28f)), contentAlignment = Alignment.Center) {
-            Text(t, color = if (c == Yellow) Black else Color.White, fontWeight = FontWeight.Black, fontSize = (dp.value * 0.55f).sp)
+            if (mark != null) Icon(mark, null, tint = Color.White, modifier = Modifier.size(dp * 0.72f))
+            else Text(host.take(1).uppercase(), color = Black, fontWeight = FontWeight.Black, fontSize = (dp.value * 0.55f).sp)
         }
     }
 }
@@ -299,11 +300,15 @@ private fun MediaCard(item: Item, onClick: () -> Unit) {
             }
             if (item.video && item.image.isNotBlank()) PlayBadge(40.dp, Modifier.align(Alignment.Center))
             if (item.isImage) {
-                Text(
-                    "▣  Imagen", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 8.dp)
-                )
+                Row(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(AppIcons.ImageIcon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Imagen", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
             }
         }
         if (!item.isImage) {
@@ -331,7 +336,7 @@ private fun NoteCard(item: Item, onClick: () -> Unit) {
     Box(Modifier.padding(end = 4.dp, bottom = 4.dp, top = 8.dp).rotate(tilt)) {
         Column(Modifier.fillMaxWidth().neo(Cream, 6.dp, 4.dp).clickable { tap(); onClick() }.padding(14.dp)) {
             Text(
-                item.title.ifBlank { "Cartita" }, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
+                item.title.ifBlank { "Nota" }, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
                 fontSize = 22.sp, color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (item.description.isNotBlank()) {
@@ -340,7 +345,7 @@ private fun NoteCard(item: Item, onClick: () -> Unit) {
                     maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
                 )
             }
-            Text("💌", fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp).align(Alignment.End))
+            Icon(AppIcons.Note, null, tint = Muted, modifier = Modifier.padding(top = 8.dp).size(18.dp).align(Alignment.End))
         }
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-8).dp).size(44.dp, 16.dp).rotate(-3f)
@@ -360,7 +365,31 @@ private fun CassetteCard(item: Item, onClick: () -> Unit) {
                 item.title.ifBlank { "Cassette" }, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Text("📼 " + mmss(item.duration), fontSize = 12.sp, color = Muted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(AppIcons.Cassette, null, tint = Muted, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(mmss(item.duration), fontSize = 12.sp, color = Muted)
+            }
         }
+    }
+}
+
+// ---------- componentes compartidos ----------
+@Composable
+fun NeoChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val tap = rememberTap()
+    Text(
+        text, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (selected) Black else Ink,
+        modifier = Modifier.padding(end = 2.dp, bottom = 2.dp).neo(if (selected) Yellow else CardBg, 10.dp, 2.dp)
+            .clickable { tap(); onClick() }.padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
+fun IconLabel(icon: ImageVector, text: String, color: Color, size: androidx.compose.ui.unit.TextUnit = 16.sp, weight: FontWeight = FontWeight.Black) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Icon(icon, null, tint = color, modifier = Modifier.size((size.value * 1.35f).dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontWeight = weight, fontSize = size, color = color)
     }
 }

@@ -13,8 +13,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -74,7 +72,7 @@ fun ViewerScreen(vm: MainVM, id: Long) {
                 Modifier.statusBarsPadding().padding(16.dp).size(44.dp).align(Alignment.TopStart)
                     .background(Color(0x66000000), CircleShape).clickable { vm.pop() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Close, "Cerrar", tint = Color.White) }
+            ) { Icon(AppIcons.Close, "Cerrar", tint = Color.White) }
         }
     }
 }
@@ -166,14 +164,13 @@ private fun BoxScope.VideoPlayer(path: String, chrome: Boolean, onTap: () -> Uni
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(mmss(pos.toLong()) + " / " + mmss(dur.toLong()), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text(
-                    if (playing) "❚❚  Pausar" else "▶  Reproducir", color = Black, fontSize = 15.sp,
-                    modifier = Modifier.background(Yellow, androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                Box(
+                    Modifier.background(Yellow, androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
                         .clickable {
                             val v = holder[0] ?: return@clickable
                             if (v.isPlaying) { v.pause(); playing = false } else { v.start(); playing = true }
                         }.padding(horizontal = 18.dp, vertical = 10.dp)
-                )
+                ) { IconLabel(if (playing) AppIcons.Pause else AppIcons.Play, if (playing) "Pausar" else "Reproducir", Black, 15.sp) }
             }
         }
     }

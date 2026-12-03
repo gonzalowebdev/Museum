@@ -3,6 +3,9 @@ package com.gonzalowebdev.museum
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -18,6 +21,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -51,10 +55,64 @@ object MetaFetcher {
     private const val CHROME =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
+    private const val DESKTOP =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    private val ytRx = Regex("(?:youtube\\.com/(?:watch\\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})")
+
+    private fun ytId(url: String): String? = ytRx.find(url)?.groupValues?.get(1)
+
+    private suspend fun getJson(api: String): JSONObject? = withContext(Dispatchers.IO) {
+        try {
+            val c = URL(api).openConnection() as HttpURLConnection
+            c.connectTimeout = 8000
+            c.readTimeout = 8000
+            c.setRequestProperty("User-Agent", CHROME)
+            JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun imageOk(u: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val c = URL(u).openConnection() as HttpURLConnection
+            c.requestMethod = "HEAD"
+            c.connectTimeout = 6000
+            c.readTimeout = 6000
+            c.responseCode == 200 && c.contentLength > 3000
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** YouTube: la página devuelve un texto genérico, así que se usa su oEmbed público y la miniatura 16:9. */
+    private suspend fun youtube(id: String): Meta? {
+        val j = getJson("https://www.youtube.com/oembed?format=json&url=" + URLEncoder.encode("https://www.youtube.com/watch?v=$id", "UTF-8"))
+            ?: return null
+        var img = ""
+        for (name in listOf("maxresdefault", "mqdefault")) {
+            val u = "https://i.ytimg.com/vi/$id/$name.jpg"
+            if (imageOk(u)) { img = u; break }
+        }
+        if (img.isBlank()) img = j.optString("thumbnail_url")
+        return Meta(j.optString("title"), "YouTube", j.optString("author_name"), img, true)
+    }
+
+    private suspend fun tiktok(url: String): Meta? {
+        val j = getJson("https://www.tiktok.com/oembed?url=" + URLEncoder.encode(url, "UTF-8")) ?: return null
+        val author = j.optString("author_name")
+        return Meta(
+            if (author.isNotBlank()) "$author en TikTok" else j.optString("title"), "TikTok",
+            j.optString("title"), j.optString("thumbnail_url"), true
+        )
+    }
+
     suspend fun fetch(ctx: Context, rawUrl: String): Meta = withContext(Dispatchers.IO) {
         val url = normalizeUrl(rawUrl)
         val host = hostOf(url)
         val ig = host.endsWith("instagram.com")
+        ytId(url)?.let { id -> youtube(id)?.let { return@withContext it } }
+
         var title = ""
         var site = ""
         var desc = ""
@@ -62,20 +120,24 @@ object MetaFetcher {
         var video = ig && Regex("/(reel|reels|tv)/").containsMatchIn(url)
 
         fun take(t: String, d: String, i: String, v: Boolean) {
-            if (title.isBlank() && !genericIg(t)) title = t
-            if (desc.isBlank() && !genericIg(d)) desc = d
+            if (title.isBlank() && !genericText(t)) title = t
+            if (desc.isBlank() && !genericText(d)) desc = d
             if (image.isBlank() && !genericImg(i)) image = i
             video = video || v
         }
         fun complete() = title.isNotBlank() && desc.isNotBlank() && image.isNotBlank()
 
-        // 1) Instagram: un WebView oculto (motor de Chrome) es el único que Instagram trata como navegador real
+        // 1) Instagram: WebView oculto (motor de Chrome), con sesión limpia. Primero la vista embed pública.
         if (ig) {
             val code = igRegex.find(url)?.groupValues?.get(2)
-            val pages = listOfNotNull(url, code?.let { "https://www.instagram.com/p/$it/embed/captioned/" })
-            for (u in pages) {
+            val attempts = listOfNotNull(
+                code?.let { "https://www.instagram.com/p/$it/embed/captioned/" to DESKTOP },
+                url to DESKTOP,
+                url to CHROME
+            )
+            for ((u, ua) in attempts) {
                 if (complete()) break
-                val o = web(ctx, u) ?: continue
+                val o = web(ctx, u, ua) ?: continue
                 val user = o.optString("user")
                 val cap = o.optString("cap").removePrefix(user).trim()
                     .replace(Regex("\\s*View all \\d+[\\d.,]* comments.*$", RegexOption.DOT_MATCHES_ALL), "").trim()
@@ -90,7 +152,7 @@ object MetaFetcher {
             }
         }
 
-        // 2) Lectura directa de la página (anda bien en TikTok, YouTube, Pinterest, etc.)
+        // 2) Lectura directa de la página
         if (!complete()) {
             for (ua in listOf(FB, TW, CHROME)) {
                 if (complete()) break
@@ -100,10 +162,9 @@ object MetaFetcher {
             }
         }
 
-        // 3) Instagram: vista embed por Jsoup, y para cualquier sitio sin imagen, un WebView
-        if (ig && !complete()) {
-            embed(url)?.let { e -> take(e.title, e.description, e.image, e.video) }
-        }
+        // 3) Respaldos
+        if (ig && !complete()) embed(url)?.let { e -> take(e.title, e.description, e.image, e.video) }
+        if (!ig && image.isBlank() && host.contains("tiktok")) tiktok(url)?.let { t -> take(t.title, t.description, t.image, true) }
         if (!ig && image.isBlank()) {
             web(ctx, url)?.let { o ->
                 take(
@@ -144,63 +205,94 @@ return JSON.stringify(o);})()
         null
     }
 
-    /** Carga la página en un WebView sin pantalla y devuelve las metaetiquetas que ve un navegador real. */
-    private suspend fun web(ctx: Context, url: String): JSONObject? = withContext(Dispatchers.Main) {
-        withTimeoutOrNull(25_000L) {
-            suspendCancellableCoroutine<JSONObject?> { cont ->
-                val handler = Handler(Looper.getMainLooper())
-                val wv = WebView(ctx.applicationContext)
-                var done = false
-                var started = false
-                var attempts = 0
-
-                fun finish(o: JSONObject?) {
-                    if (done) return
-                    done = true
-                    handler.removeCallbacksAndMessages(null)
-                    runCatching { wv.stopLoading(); wv.destroy() }
-                    if (cont.isActive) cont.resume(o)
-                }
-
-                fun probe() {
-                    if (done) return
-                    wv.evaluateJavascript(SCRIPT) { raw ->
-                        val o = parse(raw)
-                        attempts++
-                        val good = o != null && listOf("image", "embImg", "bestImg", "poster").any {
-                            o.optString(it).isNotBlank() && !genericImg(o.optString(it))
-                        }
-                        if (good || attempts >= 4) finish(o) else handler.postDelayed({ probe() }, 1500)
-                    }
-                }
-
-                wv.settings.javaScriptEnabled = true
-                wv.settings.domStorageEnabled = true
-                wv.settings.userAgentString = CHROME
-                wv.layout(0, 0, 1080, 1920)
-                wv.webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView, u: String) {
-                        if (!started) {
-                            started = true
-                            handler.postDelayed({ probe() }, 1200)
-                        }
-                    }
-
-                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                        if (request.isForMainFrame) finish(null)
-                    }
-                }
-                cont.invokeOnCancellation { handler.post { runCatching { wv.destroy() } } }
-                wv.loadUrl(url, mapOf("Accept-Language" to "en-US,en;q=0.9"))
-            }
-        }
+    private fun hasImg(o: JSONObject): Boolean = listOf("image", "embImg", "bestImg", "poster").any {
+        o.optString(it).isNotBlank() && !genericImg(o.optString(it))
     }
 
-    private fun genericIg(s: String): Boolean =
-        s.isBlank() || s.startsWith("Welcome back to Instagram") || s.contains("Sign in to check out") ||
-            s.contains("Create an account or log in") || s.equals("Instagram", true) || s.contains("Login • Instagram")
+    /**
+     * Carga la página en un WebView sin pantalla. Sesión limpia en cada carga, lectura temprana de las
+     * metaetiquetas (antes de que la página intente mandar al login) y sin permitir ir al login.
+     */
+    private suspend fun web(ctx: Context, url: String, ua: String = CHROME, maxMs: Long = 12_000L): JSONObject? =
+        withContext(Dispatchers.Main) {
+            withTimeoutOrNull(maxMs + 5_000L) {
+                suspendCancellableCoroutine<JSONObject?> { cont ->
+                    val handler = Handler(Looper.getMainLooper())
+                    runCatching {
+                        CookieManager.getInstance().removeAllCookies(null)
+                        WebStorage.getInstance().deleteAllData()
+                    }
+                    val wv = WebView(ctx.applicationContext)
+                    var done = false
+                    var started = false
+                    var best: JSONObject? = null
+                    val t0 = SystemClock.uptimeMillis()
 
-    private fun genericImg(s: String): Boolean = s.isNotBlank() && (s.contains("rsrc.php") || s.contains("/rsrc/"))
+                    fun finish(o: JSONObject?) {
+                        if (done) return
+                        done = true
+                        handler.removeCallbacksAndMessages(null)
+                        runCatching { wv.stopLoading(); wv.destroy() }
+                        if (cont.isActive) cont.resume(o)
+                    }
+
+                    fun probe() {
+                        if (done) return
+                        wv.evaluateJavascript(SCRIPT) { raw ->
+                            val o = parse(raw)
+                            var good = false
+                            if (o != null) {
+                                good = hasImg(o)
+                                val cur = best
+                                if (good || cur == null || !hasImg(cur)) best = o
+                            }
+                            if (good || SystemClock.uptimeMillis() - t0 > maxMs) finish(best)
+                            else handler.postDelayed({ probe() }, 350)
+                        }
+                    }
+
+                    wv.settings.javaScriptEnabled = true
+                    wv.settings.domStorageEnabled = true
+                    wv.settings.userAgentString = ua
+                    wv.settings.useWideViewPort = true
+                    wv.settings.loadWithOverviewMode = true
+                    wv.layout(0, 0, 1080, 1920)
+                    wv.webViewClient = object : WebViewClient() {
+                        override fun onPageStarted(view: WebView, u: String, favicon: android.graphics.Bitmap?) {
+                            if (!started) {
+                                started = true
+                                handler.postDelayed({ probe() }, 500)
+                            }
+                        }
+
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            val u = request.url.toString()
+                            return u.contains("/accounts/login") || u.contains("/accounts/emailsignup")
+                        }
+
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                            if (request.isForMainFrame) finish(best)
+                        }
+                    }
+                    cont.invokeOnCancellation { handler.post { runCatching { wv.destroy() } } }
+                    wv.loadUrl(url, mapOf("Accept-Language" to "en-US,en;q=0.9"))
+                }
+            }
+        }
+
+    private val genericBits = listOf(
+        "Welcome back to Instagram", "Sign in to check out", "Create an account or log in", "Login • Instagram",
+        "Enjoy the videos and music you love", "TikTok - Make Your Day", "what’s happening", "what's happening"
+    )
+
+    private fun genericText(s: String): Boolean {
+        val t = s.trim()
+        return t.isBlank() || genericBits.any { t.contains(it, true) } ||
+            t.equals("Instagram", true) || t.equals("YouTube", true) || t == "- YouTube" || t.equals("X", true)
+    }
+
+    private fun genericImg(s: String): Boolean =
+        s.isNotBlank() && (s.contains("rsrc.php") || s.contains("/rsrc/") || s.contains("yt_1200") || s.contains("redditstatic.com"))
 
     private fun og(url: String, ua: String): Meta? {
         return try {

@@ -15,10 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,7 +59,7 @@ fun FocusScreen(vm: MainVM, pad: PaddingValues) {
 
     Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
+            NeoIconButton(AppIcons.Back, "Volver") { vm.pop() }
             Spacer(Modifier.weight(1f))
             Text(
                 "%02d / %02d".format(state.currentPage + 1, ids.size),
@@ -78,7 +74,7 @@ fun FocusScreen(vm: MainVM, pad: PaddingValues) {
             if (it != null) FocusCard(it)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Anterior") {
+            NeoIconButton(AppIcons.Back, "Anterior") {
                 scope.launch { if (state.currentPage > 0) state.animateScrollToPage(state.currentPage - 1) }
             }
             Spacer(Modifier.width(12.dp))
@@ -95,10 +91,10 @@ fun FocusScreen(vm: MainVM, pad: PaddingValues) {
                     }.padding(vertical = 14.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
-                Text(if (isLink) "Abrir enlace ↗" else "Ver detalle", fontWeight = FontWeight.Black, fontSize = 16.sp, color = Black)
+                if (isLink) IconLabel(AppIcons.External, "Abrir enlace", Black) else Text("Ver detalle", fontWeight = FontWeight.Black, fontSize = 16.sp, color = Black)
             }
             Spacer(Modifier.width(12.dp))
-            NeoIconButton(Icons.AutoMirrored.Filled.ArrowForward, "Siguiente") {
+            NeoIconButton(AppIcons.Forward, "Siguiente") {
                 scope.launch { if (state.currentPage < ids.size - 1) state.animateScrollToPage(state.currentPage + 1) }
             }
         }
@@ -114,7 +110,7 @@ private fun FocusCard(item: Item) {
         when {
             item.isNote -> Column(Modifier.padding(20.dp)) {
                 Text(
-                    item.title.ifBlank { "Cartita" }, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
+                    item.title.ifBlank { "Nota" }, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
                     fontSize = 30.sp, color = Ink
                 )
                 Spacer(Modifier.height(10.dp))
@@ -128,7 +124,11 @@ private fun FocusCard(item: Item) {
                 CassetteArt(item.title, false, tapeColor(item.id), Modifier.fillMaxWidth())
                 Spacer(Modifier.height(16.dp))
                 Text(item.title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = Ink, textAlign = TextAlign.Center)
-                Text("📼 " + mmss(item.duration), color = Muted, fontSize = 14.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Cassette, null, tint = Muted, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(mmss(item.duration), color = Muted, fontSize = 14.sp)
+                }
             }
             else -> {
                 Box(Modifier.fillMaxWidth().aspectRatio(if (item.isImage) 0.85f else 1f).background(Yellow)) {
@@ -203,7 +203,7 @@ fun SettingsScreen(vm: MainVM, pad: PaddingValues) {
 
     Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
+            NeoIconButton(AppIcons.Back, "Volver") { vm.pop() }
             Text("Ajustes", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Ink, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(47.dp))
         }
@@ -268,7 +268,7 @@ fun SettingsScreen(vm: MainVM, pad: PaddingValues) {
     }
 }
 
-// ============ CARTITAS ============
+// ============ NOTAS ============
 @Composable
 fun NoteScreen(vm: MainVM, id: Long, pad: PaddingValues) {
     val flow = remember(id) { vm.item(id) }
@@ -300,11 +300,11 @@ private fun NoteContent(vm: MainVM, item: Item, pad: PaddingValues) {
 
     Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
+            NeoIconButton(AppIcons.Back, "Volver") { vm.pop() }
             Spacer(Modifier.weight(1f))
-            NeoIconButton(Icons.Filled.Share, "Compartir") { shareItem(ctx, item.copy(title = t, description = b)) }
+            NeoIconButton(AppIcons.Share, "Compartir") { shareItem(ctx, item.copy(title = t, description = b)) }
             Spacer(Modifier.width(10.dp))
-            NeoIconButton(Icons.Filled.Delete, "Eliminar") { confirm = true }
+            NeoIconButton(AppIcons.Trash, "Eliminar") { confirm = true }
         }
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(Cream, 8.dp, 4.dp).padding(20.dp)) {
@@ -326,13 +326,13 @@ private fun NoteContent(vm: MainVM, item: Item, pad: PaddingValues) {
                 cursorBrush = SolidColor(Ink), modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp),
                 decorationBox = { inner ->
                     Box {
-                        if (b.isEmpty()) Text("Escribe tu cartita…", fontFamily = FontFamily.Cursive, fontSize = 22.sp, color = Muted)
+                        if (b.isEmpty()) Text("Escribe tu nota…", fontFamily = FontFamily.Cursive, fontSize = 22.sp, color = Muted)
                         inner()
                     }
                 }
             )
             Text(
-                SimpleDateFormat("d MMM yyyy", Locale("es", "AR")).format(item.createdAt) + "  💌",
+                SimpleDateFormat("d MMM yyyy", Locale("es", "AR")).format(item.createdAt),
                 fontFamily = FontFamily.Cursive, fontSize = 16.sp, color = Muted, modifier = Modifier.align(Alignment.End)
             )
         }
@@ -344,7 +344,7 @@ private fun NoteContent(vm: MainVM, item: Item, pad: PaddingValues) {
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("¿Eliminar cartita?", fontWeight = FontWeight.Black) },
+            title = { Text("¿Eliminar nota?", fontWeight = FontWeight.Black) },
             text = { Text("Esta acción no se puede deshacer.") },
             confirmButton = { TextButton(onClick = { confirm = false; vm.pop(); vm.delete(item) }) { Text("Eliminar", color = Pink, fontWeight = FontWeight.Bold) } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar", color = Ink) } }
@@ -384,7 +384,7 @@ fun RecordScreen(vm: MainVM, pad: PaddingValues) {
 
     Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
+            NeoIconButton(AppIcons.Back, "Volver") { vm.pop() }
             Text("Nuevo cassette", fontWeight = FontWeight.Black, fontSize = 20.sp, color = Ink, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(47.dp))
         }
@@ -420,9 +420,10 @@ fun RecordScreen(vm: MainVM, pad: PaddingValues) {
                 }.padding(vertical = 18.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                if (recording) "■  Detener y guardar" else "●  Grabar",
-                fontWeight = FontWeight.Black, fontSize = 20.sp, color = if (recording) Black else Color.White
+            IconLabel(
+                if (recording) AppIcons.Stop else AppIcons.Rec,
+                if (recording) "Detener y guardar" else "Grabar",
+                if (recording) Black else Color.White, 20.sp
             )
         }
         Spacer(Modifier.height(10.dp))
@@ -464,7 +465,7 @@ private fun CassetteContent(vm: MainVM, item: Item, pad: PaddingValues) {
 
     Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            NeoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Volver") { vm.pop() }
+            NeoIconButton(AppIcons.Back, "Volver") { vm.pop() }
         }
         Spacer(Modifier.height(20.dp))
         CassetteArt(item.title, player.playing, tapeColor(item.id), Modifier.fillMaxWidth().padding(horizontal = 8.dp))
@@ -472,7 +473,7 @@ private fun CassetteContent(vm: MainVM, item: Item, pad: PaddingValues) {
         Row(verticalAlignment = Alignment.Top) {
             Text(item.title, fontWeight = FontWeight.Black, fontSize = 22.sp, color = Ink, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            NeoIconButton(Icons.Filled.Edit, "Renombrar") { rename = true }
+            NeoIconButton(AppIcons.Edit, "Renombrar") { rename = true }
         }
         Text(
             SimpleDateFormat("d MMM yyyy, HH:mm", Locale("es", "AR")).format(item.createdAt),
@@ -497,14 +498,14 @@ private fun CassetteContent(vm: MainVM, item: Item, pad: PaddingValues) {
                     .clickable { tap(); player.toggle() }.padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(if (player.playing) "❚❚  Pausar" else "▶  Reproducir", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Black)
+                IconLabel(if (player.playing) AppIcons.Pause else AppIcons.Play, if (player.playing) "Pausar" else "Reproducir", Black, 18.sp)
             }
         }
         Spacer(Modifier.height(16.dp))
         ActionBar(
             listOf(
-                Act(Icons.Filled.Share, "Compartir") { shareItem(ctx, item) },
-                Act(Icons.Filled.Delete, "Eliminar", true) { confirm = true }
+                Act(AppIcons.Share, "Compartir") { shareItem(ctx, item) },
+                Act(AppIcons.Trash, "Eliminar", true) { confirm = true }
             )
         )
         Spacer(Modifier.height(20.dp))

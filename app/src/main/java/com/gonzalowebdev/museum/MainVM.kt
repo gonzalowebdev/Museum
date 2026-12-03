@@ -40,6 +40,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     private val dao = AppDb.get(app).dao()
     private val prefs = app.getSharedPreferences("museum", Context.MODE_PRIVATE)
 
+    init { viewModelScope.launch { dao.renameNoteSite() } }
+
     // ---- navegación ----
     var pile: PileView? = null
     var hostRoot: WeakReference<ViewGroup>? = null
@@ -271,10 +273,10 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- cartitas ----
+    // ---- notas ----
     fun createNote() {
         viewModelScope.launch {
-            val id = dao.insert(Item(type = "note", site = "Cartita", seen = true))
+            val id = dao.insert(Item(type = "note", site = "Nota", seen = true))
             push(Screen.Note(id))
         }
     }

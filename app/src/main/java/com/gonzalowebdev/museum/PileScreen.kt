@@ -2,22 +2,18 @@
 
 package com.gonzalowebdev.museum
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -25,20 +21,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-
-private val Amber = Color(0xFFE9B96E)
-private val Paper = Color(0xFFEDE3D2)
-private val Dim = Color(0xFF9A8E7C)
-private val PanelBg = Color(0xF2141210)
 
 @Composable
 fun PileScreen(vm: MainVM) {
@@ -66,6 +57,7 @@ fun PileScreen(vm: MainVM) {
 
     BackHandler(enabled = menu) { menu = false }
 
+    // este espacio siempre es oscuro: usa la paleta oscura del resto de la app
     CompositionLocalProvider(LocalPalette provides DarkPalette) {
         Box(Modifier.fillMaxSize().background(Color(0xFF080706))) {
             AndroidView(
@@ -83,110 +75,115 @@ fun PileScreen(vm: MainVM) {
             if (all.isEmpty()) {
                 Text(
                     "Todavía no hay recuerdos.\nComparte un enlace o una imagen desde cualquier app y va a caer acá.",
-                    color = Dim, fontSize = 15.sp, fontFamily = FontFamily.Serif,
+                    color = Muted, fontSize = 15.sp,
                     modifier = Modifier.align(Alignment.Center).padding(40.dp)
                 )
             }
 
-            Box(
-                Modifier.statusBarsPadding().padding(14.dp).size(46.dp).align(Alignment.TopStart)
-                    .background(Color(0x55000000), CircleShape).border(1.dp, Color(0x33FFFFFF), CircleShape)
-                    .clickable { menu = true },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Menu, "Menú", tint = Amber) }
+            Box(Modifier.statusBarsPadding().padding(14.dp).align(Alignment.TopStart)) {
+                NeoIconButton(AppIcons.Menu, "Menú") { menu = true }
+            }
 
             AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut()) {
-                Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { menu = false })
+                Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { menu = false })
             }
             AnimatedVisibility(
                 menu, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it },
                 modifier = Modifier.align(Alignment.CenterStart)
             ) {
-                Column(
-                    Modifier.fillMaxHeight().fillMaxWidth(0.84f).background(PanelBg)
-                        .clickable(enabled = false) {}
-                        .verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(20.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Recuerdos", fontFamily = FontFamily.Serif, fontSize = 28.sp, color = Amber, modifier = Modifier.weight(1f))
-                        Icon(Icons.Filled.Close, "Cerrar", tint = Dim, modifier = Modifier.size(28.dp).clickable { menu = false })
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    FieldBox {
-                        BasicTextField(
-                            value = query, onValueChange = { query = it }, singleLine = true,
-                            textStyle = TextStyle(fontSize = 16.sp, color = Paper), cursorBrush = SolidColor(Amber),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (query.isEmpty()) Text("Buscar recuerdos", color = Dim, fontSize = 16.sp)
-                                    inner()
-                                }
-                            }
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Label("TIPO")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("all" to "Todo", "link" to "Links", "image" to "Imágenes", "video" to "Videos", "note" to "Cartitas", "audio" to "Cassettes").forEach { (k, n) ->
-                            Chip(n, type == k) { type = k }
+                Row(Modifier.fillMaxHeight().fillMaxWidth(0.88f)) {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().background(Bg)
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
+                            .verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding()
+                            .padding(16.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Recuerdos", fontWeight = FontWeight.Black, fontSize = 28.sp, color = Ink, modifier = Modifier.weight(1f))
+                            NeoIconButton(AppIcons.Close, "Cerrar") { menu = false }
                         }
-                    }
-                    if (tags.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
-                        Label("ETIQUETAS")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            tags.forEach { (t, n) -> Chip("#$t · $n", tag == t) { tag = if (tag == t) null else t } }
-                        }
-                    }
-                    if (filterIds != null) {
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            "${filterIds.size} recuerdos coinciden · cierra el menú para verlos iluminados",
-                            color = Dim, fontSize = 13.sp
-                        )
-                        Text(
-                            "Quitar filtros", color = Amber, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(top = 8.dp).clickable { query = ""; type = "all"; tag = null }
-                        )
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Divider()
-                    Spacer(Modifier.height(16.dp))
-                    Label("AGREGAR UN ENLACE")
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        FieldBox(Modifier.weight(1f)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp).padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(AppIcons.Search, null, tint = Ink)
+                            Spacer(Modifier.width(8.dp))
                             BasicTextField(
-                                value = input, onValueChange = { input = it }, singleLine = true,
-                                textStyle = TextStyle(fontSize = 16.sp, color = Paper), cursorBrush = SolidColor(Amber),
-                                modifier = Modifier.fillMaxWidth(),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Uri),
-                                keyboardActions = KeyboardActions(onDone = { if (vm.saveInput(input)) { input = ""; menu = false } }),
+                                value = query, onValueChange = { query = it }, singleLine = true,
+                                textStyle = TextStyle(fontSize = 15.sp, color = Ink), cursorBrush = SolidColor(Ink),
+                                modifier = Modifier.weight(1f),
                                 decorationBox = { inner ->
                                     Box {
-                                        if (input.isEmpty()) Text("Pega un enlace", color = Dim, fontSize = 16.sp)
+                                        if (query.isEmpty()) Text("Buscar recuerdos", color = Muted, fontSize = 15.sp, maxLines = 1)
                                         inner()
                                     }
                                 }
                             )
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "Guardar", color = Color(0xFF1B1510), fontWeight = FontWeight.Medium, fontSize = 15.sp,
-                            modifier = Modifier.background(Amber, RoundedCornerShape(12.dp))
-                                .clickable { if (vm.saveInput(input)) { input = ""; menu = false } }
-                                .padding(horizontal = 16.dp, vertical = 13.dp)
-                        )
+                        Spacer(Modifier.height(18.dp))
+                        SideLabel("TIPO")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("all" to "Todo", "link" to "Links", "image" to "Imágenes", "video" to "Videos", "note" to "Notas", "audio" to "Cassettes")
+                                .forEach { (k, n) -> NeoChip(n, type == k) { type = k } }
+                        }
+                        if (tags.isNotEmpty()) {
+                            Spacer(Modifier.height(18.dp))
+                            SideLabel("ETIQUETAS")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                tags.forEach { (t, n) -> NeoChip("#$t · $n", tag == t) { tag = if (tag == t) null else t } }
+                            }
+                        }
+                        if (filterIds != null) {
+                            Spacer(Modifier.height(16.dp))
+                            Text("${filterIds.size} recuerdos coinciden. Cierra el menú para verlos iluminados.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            NeoPill("Quitar filtros") { query = ""; type = "all"; tag = null }
+                        }
+                        HorizontalDivider(color = Ink.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 18.dp))
+                        SideLabel("AGREGAR UN ENLACE")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp).padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BasicTextField(
+                                    value = input, onValueChange = { input = it }, singleLine = true,
+                                    textStyle = TextStyle(fontSize = 15.sp, color = Ink), cursorBrush = SolidColor(Ink),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Uri),
+                                    keyboardActions = KeyboardActions(onDone = { if (vm.saveInput(input)) { input = ""; menu = false } }),
+                                    decorationBox = { inner ->
+                                        Box {
+                                            if (input.isEmpty()) Text("Pega un enlace", color = Muted, fontSize = 15.sp, maxLines = 1)
+                                            inner()
+                                        }
+                                    }
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            NeoIconButton(AppIcons.Add, "Guardar", Yellow) { if (vm.saveInput(input)) { input = ""; menu = false } }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        SideLabel("CREAR Y EXPLORAR")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            QuickAction(AppIcons.Note, "Nota", Modifier.weight(1f)) { menu = false; vm.createNote() }
+                            QuickAction(AppIcons.Cassette, "Cassette", Modifier.weight(1f)) { menu = false; vm.push(Screen.Record) }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            QuickAction(AppIcons.Shuffle, "Mezclar", Modifier.weight(1f)) { menu = false; pile.shuffle() }
+                            QuickAction(AppIcons.Dice, "Sorpréndeme", Modifier.weight(1f)) { menu = false; all.randomOrNull()?.let { vm.open(it) } }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        SideRow(AppIcons.Target, "Modo enfoque") { menu = false; vm.startFocus(false) }
+                        Spacer(Modifier.height(10.dp))
+                        SideRow(AppIcons.List, "Ver como lista") { menu = false; vm.push(Screen.Grid) }
+                        Spacer(Modifier.height(10.dp))
+                        SideRow(AppIcons.Settings, "Ajustes") { menu = false; vm.push(Screen.Settings) }
+                        Spacer(Modifier.height(16.dp))
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Divider()
-                    MenuRow("Nueva cartita") { menu = false; vm.createNote() }
-                    MenuRow("Nuevo cassette") { menu = false; vm.push(Screen.Record) }
-                    MenuRow("Mezclar recuerdos") { menu = false; pile.shuffle() }
-                    MenuRow("Sorpréndeme") { menu = false; all.randomOrNull()?.let { vm.open(it) } }
-                    MenuRow("Modo enfoque") { menu = false; vm.startFocus(false) }
-                    MenuRow("Ver como lista") { menu = false; vm.push(Screen.Grid) }
-                    MenuRow("Ajustes") { menu = false; vm.push(Screen.Settings) }
+                    Box(Modifier.width(2.dp).fillMaxHeight().background(Ink))
                 }
             }
         }
@@ -194,37 +191,20 @@ fun PileScreen(vm: MainVM) {
 }
 
 @Composable
-private fun FieldBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier.fillMaxWidth().border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
-            .background(Color(0x14FFFFFF), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 13.dp)
-    ) { content() }
+private fun SideLabel(t: String) {
+    Text(t, fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
 }
 
 @Composable
-private fun Label(t: String) {
-    Text(t, color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 8.dp))
-}
-
-@Composable
-private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text, fontSize = 14.sp, color = if (selected) Color(0xFF1B1510) else Paper,
-        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        modifier = Modifier.background(if (selected) Amber else Color(0x1AFFFFFF), RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)
-    )
-}
-
-@Composable
-private fun Divider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x22FFFFFF)))
-}
-
-@Composable
-private fun MenuRow(text: String, onClick: () -> Unit) {
-    Text(
-        text, color = Paper, fontSize = 17.sp,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 15.dp)
-    )
+private fun SideRow(icon: ImageVector, text: String, onClick: () -> Unit) {
+    val tap = rememberTap()
+    Row(
+        Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).neo(CardBg, 14.dp, 3.dp)
+            .clickable { tap(); onClick() }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = Ink, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(text, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ink)
+    }
 }
