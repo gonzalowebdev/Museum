@@ -200,7 +200,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     /** Instagram: se captura la publicación en un WebView oculto, sin depender de ninguna API. */
     private suspend fun instagramShot(id: Long, url: String, oldTitle: String, oldDesc: String, oldImage: String, oldVideo: Boolean): Boolean {
-        val code = MetaFetcher.igCode(url) ?: return false
+        val code = igCode(url) ?: return false
         val root = hostRoot?.get() ?: return false
         val shot = PageCapture.instagram(root, code) ?: return false
         val dir = File(getApplication<Application>().filesDir, "thumbs").apply { mkdirs() }
