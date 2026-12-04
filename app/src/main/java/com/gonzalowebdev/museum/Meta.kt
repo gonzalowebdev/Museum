@@ -34,6 +34,8 @@ private val igDesc = Regex(
     setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
 )
 
+fun igCode(u: String): String? = if (hostOf(u).endsWith("instagram.com")) igRegex.find(u)?.groupValues?.get(2) else null
+
 fun hostOf(u: String): String =
     runCatching { URI(u).host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { u }
 
@@ -107,6 +109,23 @@ object MetaFetcher {
         )
     }
 
+    /** Atajo: si Instagram todavía entrega la imagen directa de una publicación pública, se usa esa. */
+    private suspend fun igMediaUrl(code: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val u = "https://www.instagram.com/p/$code/media/?size=l"
+            val c = URL(u).openConnection() as HttpURLConnection
+            c.connectTimeout = 6000
+            c.readTimeout = 6000
+            c.instanceFollowRedirects = true
+            c.setRequestProperty("User-Agent", CHROME)
+            val ok = c.responseCode == 200 && (c.contentType ?: "").startsWith("image")
+            c.disconnect()
+            if (ok) u else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun fetch(ctx: Context, rawUrl: String): Meta = withContext(Dispatchers.IO) {
         val url = normalizeUrl(rawUrl)
         val host = hostOf(url)
@@ -130,6 +149,7 @@ object MetaFetcher {
         // 1) Instagram: WebView oculto (motor de Chrome), con sesión limpia. Primero la vista embed pública.
         if (ig) {
             val code = igRegex.find(url)?.groupValues?.get(2)
+            code?.let { igMediaUrl(it) }?.let { image = it }
             val attempts = listOfNotNull(
                 code?.let { "https://www.instagram.com/p/$it/embed/captioned/" to DESKTOP },
                 url to DESKTOP,

@@ -198,8 +198,29 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** Instagram: se captura la publicación en un WebView oculto, sin depender de ninguna API. */
+    private suspend fun instagramShot(id: Long, url: String, oldTitle: String, oldDesc: String, oldImage: String, oldVideo: Boolean): Boolean {
+        val code = MetaFetcher.igCode(url) ?: return false
+        val root = hostRoot?.get() ?: return false
+        val shot = PageCapture.instagram(root, code) ?: return false
+        val dir = File(getApplication<Application>().filesDir, "thumbs").apply { mkdirs() }
+        val f = File(dir, "ig_${id}_${System.currentTimeMillis()}.jpg")
+        withContext(Dispatchers.IO) { FileOutputStream(f).use { shot.bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+        if (oldImage.startsWith("/") && oldImage != f.absolutePath) runCatching { File(oldImage).delete() }
+        dao.setMeta(
+            id,
+            if (shot.user.isNotBlank()) "${shot.user} on Instagram" else oldTitle,
+            "Instagram",
+            shot.caption.ifBlank { oldDesc },
+            f.absolutePath,
+            shot.video || oldVideo
+        )
+        return true
+    }
+
     private suspend fun applyMeta(id: Long, url: String, oldTitle: String, oldDesc: String, oldImage: String, oldSite: String, oldVideo: Boolean): Boolean {
         if (TweetCapture.idOf(url) != null && tweetMeta(id, url, oldTitle, oldDesc, oldImage)) return true
+        if (instagramShot(id, url, oldTitle, oldDesc, oldImage, oldVideo)) return true
         val m = MetaFetcher.fetch(getApplication(), url)
         if (m.title.isBlank() && m.image.isBlank() && m.description.isBlank()) return false
         val img = if (m.image.isNotBlank()) MetaFetcher.downloadThumb(getApplication(), m.image, id) else oldImage
@@ -295,6 +316,23 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- edición ----
+    /** Elegir a mano una imagen para un enlace (por ejemplo, una captura de pantalla de la publicación). */
+    fun replaceImage(id: Long, old: String, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val ctx = getApplication<Application>()
+                val dir = File(ctx.filesDir, "thumbs").apply { mkdirs() }
+                val f = File(dir, "m_${id}_${System.currentTimeMillis()}")
+                ctx.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                if (old.startsWith("/")) runCatching { File(old).delete() }
+                dao.setImage(id, f.absolutePath)
+                say("Imagen actualizada")
+            } catch (e: Exception) {
+                say("No pude cargar esa imagen")
+            }
+        }
+    }
+
     fun rename(id: Long, title: String) {
         val t = title.trim()
         if (t.isNotEmpty()) viewModelScope.launch { dao.setTitle(id, t) }

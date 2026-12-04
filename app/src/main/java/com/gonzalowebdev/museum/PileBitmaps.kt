@@ -111,8 +111,8 @@ object PileBitmaps {
         val c = Canvas(m)
         val cx = m.width / 2f
         val cy = m.height / 2f
-        val r = min(m.width, m.height) * 0.17f
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 0, 0, 0) }
+        val r = min(m.width, m.height) * 0.075f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(110, 0, 0, 0) }
         c.drawCircle(cx, cy, r, p)
         p.color = Color.WHITE
         val path = Path().apply {

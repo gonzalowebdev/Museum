@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LightingColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -37,7 +38,10 @@ import org.jbox2d.common.Vec2
 import org.jbox2d.dynamics.Body
 import org.jbox2d.dynamics.BodyDef
 import org.jbox2d.dynamics.BodyType
+import org.jbox2d.dynamics.Filter
 import org.jbox2d.dynamics.FixtureDef
+import org.jbox2d.dynamics.joints.MouseJoint
+import org.jbox2d.dynamics.joints.MouseJointDef
 import org.jbox2d.dynamics.World
 import org.jbox2d.dynamics.contacts.Contact
 import java.util.Random
@@ -83,6 +87,8 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
         const val MAX_ZOOM = 3.5f
         const val LEVELS = 24
         const val MAXD = 420             // partículas de polvo
+        const val FLOOR_FRAC = 0.085f    // alto de la base de madera
+        const val SIDE_FRAC = 0.03f      // ancho de las paredes laterales
         const val BEAM_TAN = 0.15f       // apertura del rayo
         val LAYER_BASE = floatArrayOf(0.5f, 0.75f, 1f)
     }
@@ -101,6 +107,12 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
     private var order: List<Piece> = emptyList()
     private var orderDirty = true
     private val impacts = ArrayList<Impact>()
+    private var groundBody: Body? = null
+    private var floorM = 0f
+    private var sideM = 0f
+    private var heldPiece: Piece? = null
+    private var heldJoint: MouseJoint? = null
+    private var lastDrag = 0L
     private var lastSpawn = 0L
 
     // ---- datos ----
@@ -138,8 +150,8 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.shader = RadialGradient(
             d / 2f, d / 2f, d / 2f,
-            intArrayOf(Color.argb(255, 255, 242, 214), Color.argb(150, 255, 236, 200), Color.argb(0, 255, 230, 190)),
-            floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(Color.argb(255, 255, 244, 220), Color.argb(190, 255, 238, 205), Color.argb(0, 255, 230, 190)),
+            floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP
         )
         Canvas(b).drawCircle(d / 2f, d / 2f, d / 2f, p)
         b
@@ -289,6 +301,9 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
 
     private fun buildWorld() {
         pieces.clear(); pieceMap.clear(); spawnQ.clear(); impacts.clear(); activeIds = emptySet(); orderDirty = true
+        heldPiece = null; heldJoint = null
+        floorM = worldH * FLOOR_FRAC
+        sideM = WORLD_W * SIDE_FRAC
         val w = World(Vec2(0f, -GRAV))
         w.setSleepingAllowed(true)
         w.setContactListener(object : ContactListener {
@@ -298,7 +313,7 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
             override fun postSolve(c: Contact, imp: ContactImpulse) { onImpact(c, imp) }
         })
         world = w
-        fun wall(cx: Float, cy: Float, hx: Float, hy: Float) {
+        fun wall(cx: Float, cy: Float, hx: Float, hy: Float): Body {
             val bd = BodyDef()
             bd.position.set(cx, cy)
             val b = w.createBody(bd)
@@ -310,11 +325,12 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
             fd.filter.categoryBits = WALL
             fd.filter.maskBits = 0xFFFF
             b.createFixture(fd)
+            return b
         }
-        wall(WORLD_W / 2f, -0.5f, WORLD_W, 0.5f)
+        groundBody = wall(WORLD_W / 2f, floorM - 0.5f, WORLD_W, 0.5f)
         wall(WORLD_W / 2f, worldH + 0.5f, WORLD_W, 0.5f)
-        wall(-0.5f, worldH / 2f, 0.5f, worldH)
-        wall(WORLD_W + 0.5f, worldH / 2f, 0.5f, worldH)
+        wall(sideM - 0.5f, worldH / 2f, 0.5f, worldH)
+        wall(WORLD_W - sideM + 0.5f, worldH / 2f, 0.5f, worldH)
     }
 
     // ======================= fondo, textura y rayo de luz =======================
@@ -365,7 +381,8 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.rgb(9, 8, 7))
-        val gp = Paint().apply { shader = BitmapShader(makeGrain(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
+        val grainBmp = makeGrain()
+        val gp = Paint().apply { shader = BitmapShader(grainBmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
         gp.alpha = 42
         c.drawPaint(gp)
         // tablones: costuras verticales apenas marcadas
@@ -378,6 +395,40 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
             c.drawLine(x + 2.5f * dens, 0f, x + 2.5f * dens, hf, seamHi)
             x += plank
         }
+        // la base: suelo de tablones y paredes laterales, para que las piezas se apoyen en algo
+        val floorH = hf * FLOOR_FRAC
+        val sideW = wf * SIDE_FRAC
+        val fy = hf - floorH
+        c.drawRect(0f, fy, wf, hf, Paint().apply { color = Color.rgb(31, 23, 17) })
+        val floorGrain = Paint().apply {
+            shader = BitmapShader(grainBmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+                .also { sh -> sh.setLocalMatrix(Matrix().apply { setRotate(90f) }) }
+            alpha = 95
+        }
+        c.save(); c.clipRect(0f, fy, wf, hf); c.drawPaint(floorGrain); c.restore()
+        val fseam = Paint().apply { color = Color.argb(110, 0, 0, 0); strokeWidth = 2.5f * dens }
+        val fseamHi = Paint().apply { color = Color.argb(14, 255, 235, 200); strokeWidth = 1.2f * dens }
+        for (k in floatArrayOf(0.36f, 0.70f)) {
+            val yy = fy + floorH * k
+            c.drawLine(0f, yy, wf, yy, fseam)
+            c.drawLine(0f, yy + 2f * dens, wf, yy + 2f * dens, fseamHi)
+        }
+        c.drawLine(0f, fy, wf, fy, Paint().apply { color = Color.argb(70, 255, 235, 200); strokeWidth = 2f * dens })
+        c.drawRect(0f, hf - 5f * dens, wf, hf, Paint().apply { color = Color.argb(170, 0, 0, 0) })
+        // sombra de contacto donde la pared se une con el suelo y con los costados
+        c.drawRect(0f, fy - 34f * dens, wf, fy, Paint().apply {
+            shader = LinearGradient(0f, fy - 34f * dens, 0f, fy, Color.argb(0, 0, 0, 0), Color.argb(170, 0, 0, 0), Shader.TileMode.CLAMP)
+        })
+        c.drawRect(0f, 0f, sideW * 2.6f, fy, Paint().apply {
+            shader = LinearGradient(0f, 0f, sideW * 2.6f, 0f, Color.argb(230, 0, 0, 0), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP)
+        })
+        c.drawRect(wf - sideW * 2.6f, 0f, wf, fy, Paint().apply {
+            shader = LinearGradient(wf, 0f, wf - sideW * 2.6f, 0f, Color.argb(230, 0, 0, 0), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP)
+        })
+        val edgeHi = Paint().apply { color = Color.argb(26, 255, 235, 200); strokeWidth = 1.5f * dens }
+        c.drawLine(sideW, 0f, sideW, fy, edgeHi)
+        c.drawLine(wf - sideW, 0f, wf - sideW, fy, edgeHi)
+
         // la veta se nota más donde pega la luz, con borde suave
         val lit = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val lc = Canvas(lit)
@@ -407,6 +458,17 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
                 stops, Shader.TileMode.CLAMP
             )
             c.drawPath(beamPath(ks[i]), p)
+        }
+        // charco de luz sobre el suelo, donde el rayo llega abajo
+        if (bdy > 0.05f) {
+            val tt = ((hf - floorH * 0.5f) - bsy) / bdy
+            val cx = bsx + bdx * tt
+            val hwp = bhw0 + tt * BEAM_TAN
+            val pp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(60, 255, 229, 178)
+                maskFilter = BlurMaskFilter(14f * dens, BlurMaskFilter.Blur.NORMAL)
+            }
+            c.drawOval(RectF(cx - hwp * 1.05f, fy + floorH * 0.12f, cx + hwp * 1.05f, hf - floorH * 0.16f), pp)
         }
         bgBmp = bmp
 
@@ -465,6 +527,7 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
             val p = iter.next()
             val cur = byId[p.item.id]
             if (cur == null || p.item.id !in desired || sig(cur) != p.sig) {
+                if (p === heldPiece) { heldJoint = null; heldPiece = null }
                 w.destroyBody(p.body)
                 pieceMap.remove(p.item.id)
                 iter.remove()
@@ -550,8 +613,8 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
         val layer = if (item.id in frontIds) 2 else ((item.id * 7 + 3) % 3).toInt()
         val bd = BodyDef()
         bd.type = BodyType.DYNAMIC
-        val minX = pw / 2f + 0.25f
-        val maxX = max(minX, WORLD_W - pw / 2f - 0.25f)
+        val minX = pw / 2f + sideM + 0.15f
+        val maxX = max(minX, WORLD_W - sideM - pw / 2f - 0.15f)
         bd.position.set(minX + rnd.nextFloat() * (maxX - minX), worldH - ph / 2f - 0.3f - rnd.nextFloat() * 1.2f)
         bd.angle = (rnd.nextFloat() - 0.5f) * 1.2f
         bd.linearDamping = 0.12f
@@ -620,7 +683,7 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
         // nube de polvo desde distintos puntos de la pila
         if (pieces.isNotEmpty()) repeat(18) {
             val p = pieces[rnd.nextInt(pieces.size)]
-            puff(p.px, p.py, 7, 260f * dens)
+            puff(p.px, p.py, 6, 150f * dens)
         }
         fx.shake(mag)
         kick()
@@ -649,7 +712,7 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
         for (i in 0 until min(3, impacts.size)) {
             val im = impacts[i]
             fx.impact(im.v, im.size, quiet)
-            if (im.v > 2.4f) puff(im.x, im.y, min(16, 5 + (im.v * 1.1f).toInt()), 120f * dens)
+            if (im.v > 2.4f) puff(im.x, im.y, min(12, 4 + (im.v * 0.8f).toInt()), 70f * dens)
         }
         if (!quiet) fx.impactBuzz(top.v)
         impacts.clear()
@@ -665,10 +728,10 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
             dX[i] = wx + (rnd.nextFloat() - 0.5f) * 26f * dens
             dY[i] = wy + (rnd.nextFloat() - 0.5f) * 26f * dens
             dVX[i] = cos(a) * sp
-            dVY[i] = sin(a) * sp - (45f + rnd.nextFloat() * 70f) * dens   // el polvo sube
-            dMax[i] = 3.5f + rnd.nextFloat() * 3.5f
+            dVY[i] = sin(a) * sp - (16f + rnd.nextFloat() * 28f) * dens   // el polvo sube despacio
+            dMax[i] = 4f + rnd.nextFloat() * 4.5f
             dLife[i] = dMax[i]
-            dSz[i] = (2.2f + rnd.nextFloat() * 4.6f) * dens
+            dSz[i] = (0.5f + rnd.nextFloat() * 1.0f) * dens
             dSeed[i] = rnd.nextFloat() * 6.28f
         }
         dAlive = max(dAlive, 1)
@@ -688,7 +751,7 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
             dX[i] += dVX[i] * dt
             dY[i] += dVY[i] * dt
             dVX[i] = dVX[i] * drag + sin(dustT * 1.3f + dSeed[i]) * 22f * dens * dt
-            dVY[i] = dVY[i] * drag + (-14f * dens + cos(dustT * 0.9f + dSeed[i]) * 10f * dens) * dt
+            dVY[i] = dVY[i] * drag + (-5f * dens + cos(dustT * 0.9f + dSeed[i]) * 7f * dens) * dt
         }
         dAlive = alive
     }
@@ -764,54 +827,59 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
     }
 
     override fun onDraw(c: Canvas) {
-        val bg = bgBmp
-        if (bg != null) c.drawBitmap(bg, 0f, 0f, bgPaint) else c.drawColor(Color.rgb(9, 8, 7))
+        c.drawColor(Color.rgb(9, 8, 7))
         c.save()
         c.translate(panX, panY)
         c.scale(zoom, zoom)
+        bgBmp?.let { c.drawBitmap(it, 0f, 0f, bgPaint) }
         if (orderDirty) rebuildOrder()
         val f = filter
-        for (p in order) {
-            val pos = p.body.position
-            val px = pos.x * ppm
-            val py = viewH - pos.y * ppm
-            val deg = -p.body.angle * 57.29578f
-            p.px = px; p.py = py; p.deg = deg
-            val hw = p.w * ppm / 2f
-            val hh = p.h * ppm / 2f
-            val inBeam = beamIn(px * zoom + panX, py * zoom + panY)
-            var lvl = LAYER_BASE[p.layer] * (0.3f + 0.7f * inBeam)
-            if (f != null) lvl = if (f.contains(p.item.id)) min(1f, lvl * 1.3f + 0.14f) else lvl * 0.2f
-            paint.colorFilter = filters[(lvl.coerceIn(0f, 1f) * (LEVELS - 1)).roundToInt()]
-            c.save()
-            c.translate(px, py)
-            c.rotate(deg)
-            val sh = 3f * dens
-            c.drawRect(-hw + sh, -hh + sh * 1.3f, hw + sh, hh + sh * 1.3f, shadowPaint)
-            dst.set(-hw, -hh, hw, hh)
-            c.drawBitmap(p.bmp, null, dst, paint)
-            c.drawRect(dst, edgePaint)
-            c.restore()
-        }
-        // polvo en suspensión: se ve apenas en la sombra y brilla al cruzar el rayo de luz
+        val held = heldPiece
+        for (p in order) if (p !== held) drawPiece(c, p, f, 1f)
+        if (held != null) drawPiece(c, held, f, 1.07f)
+        // polvo en suspensión: casi invisible en la sombra, brilla al cruzar el rayo de luz
         if (dAlive > 0) {
             for (i in 0 until MAXD) {
                 val l = dLife[i]
                 if (l <= 0f) continue
-                val inB = beamIn(dX[i] * zoom + panX, dY[i] * zoom + panY)
+                val inB = beamIn(dX[i], dY[i])
                 val fade = min(1f, (dMax[i] - l) / 0.2f) * min(1f, l / 1.5f)
                 val twinkle = 0.8f + 0.2f * sin(dustT * 4f + dSeed[i])
-                val a = (fade * (0.30f + 0.70f * inB) * twinkle * 235f).toInt().coerceIn(0, 255)
+                val a = (fade * (0.10f + 0.90f * inB) * twinkle * 235f).toInt().coerceIn(0, 255)
                 if (a < 8) continue
-                val r = dSz[i] * (0.8f + 0.7f * inB)
+                val r = dSz[i] * (0.9f + 0.5f * inB)
                 dustPaint.alpha = a
                 dst.set(dX[i] - r, dY[i] - r, dX[i] + r, dY[i] + r)
                 c.drawBitmap(dustSprite, null, dst, dustPaint)
             }
         }
-        c.restore()
         hazeBmp?.let { c.drawBitmap(it, null, hazeDst, hazePaint) }
+        c.restore()
         c.drawPaint(vignette)
+    }
+
+    private fun drawPiece(c: Canvas, p: Piece, f: Set<Long>?, lift: Float) {
+        val pos = p.body.position
+        val px = pos.x * ppm
+        val py = viewH - pos.y * ppm
+        val deg = -p.body.angle * 57.29578f
+        p.px = px; p.py = py; p.deg = deg
+        val hw = p.w * ppm / 2f
+        val hh = p.h * ppm / 2f
+        var lvl = LAYER_BASE[p.layer] * (0.3f + 0.7f * beamIn(px, py))
+        if (f != null) lvl = if (f.contains(p.item.id)) min(1f, lvl * 1.3f + 0.14f) else lvl * 0.2f
+        if (lift > 1f) lvl = min(1f, lvl + 0.2f)
+        paint.colorFilter = filters[(lvl.coerceIn(0f, 1f) * (LEVELS - 1)).roundToInt()]
+        c.save()
+        c.translate(px, py)
+        c.rotate(deg)
+        c.scale(lift, lift)
+        val sh = 3f * dens * lift * lift
+        c.drawRect(-hw + sh, -hh + sh * 1.3f, hw + sh, hh + sh * 1.3f, shadowPaint)
+        dst.set(-hw, -hh, hw, hh)
+        c.drawBitmap(p.bmp, null, dst, paint)
+        c.drawRect(dst, edgePaint)
+        c.restore()
     }
 
     // ======================= toques =======================
@@ -841,22 +909,81 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
         return null
     }
 
-    /** Empuja las piezas bajo el dedo. Devuelve cuántas tocó. */
-    private fun stir(x: Float, y: Float, vx: Float, vy: Float): Int {
+    private fun toMeters(sx: Float, sy: Float): Vec2 {
+        val wx = (sx - panX) / zoom
+        val wy = (sy - panY) / zoom
+        return Vec2(
+            (wx / ppm).coerceIn(sideM, WORLD_W - sideM),
+            ((viewH - wy) / ppm).coerceIn(floorM, worldH)
+        )
+    }
+
+    /** Agarra una pieza: la sigue al dedo con un resorte (pesa), y mientras está en la mano no choca con otras piezas. */
+    private fun grab(p: Piece, sx: Float, sy: Float) {
+        val w = world ?: return
+        val gb = groundBody ?: return
+        release()
+        val fixture = p.body.fixtureList ?: return
+        val flt = Filter()
+        flt.categoryBits = 1 shl p.layer
+        flt.maskBits = WALL
+        fixture.setFilterData(flt)
+        val t = toMeters(sx, sy)
+        val md = MouseJointDef()
+        md.bodyA = gb
+        md.bodyB = p.body
+        md.target.set(t.x, t.y)
+        md.maxForce = 140f * p.body.mass
+        md.frequencyHz = 6f
+        md.dampingRatio = 0.9f
+        heldJoint = w.createJoint(md) as? MouseJoint
+        heldPiece = p
+        p.body.setAwake(true)
+        fx.pick()
+        kick()
+    }
+
+    /** Suelta la pieza: vuelve a chocar con las de su capa y cae sin salir disparada. */
+    private fun release() {
+        val w = world
+        val j = heldJoint
+        val p = heldPiece
+        if (w != null && j != null) w.destroyJoint(j)
+        if (p != null) {
+            val fixture = p.body.fixtureList
+            if (fixture != null) {
+                val flt = Filter()
+                flt.categoryBits = 1 shl p.layer
+                flt.maskBits = (1 shl p.layer) or WALL
+                fixture.setFilterData(flt)
+            }
+            val v = p.body.linearVelocity
+            val sp = v.length()
+            if (sp > 5f) p.body.setLinearVelocity(Vec2(v.x * 5f / sp, v.y * 5f / sp))
+            p.body.setAwake(true)
+        }
+        heldJoint = null
+        heldPiece = null
+        orderDirty = true
+        kick()
+    }
+
+    /** Arrastrar sobre un espacio vacío solo roza suavemente las piezas cercanas. */
+    private fun sweep(x: Float, y: Float, vx: Float, vy: Float): Int {
         val wx = (x - panX) / zoom
         val wy = (y - panY) / zoom
-        val r = 75f * dens / zoom
+        val r = 55f * dens / zoom
         var mx = vx / zoom / ppm
         var my = -vy / zoom / ppm
         val len = hypot(mx, my)
-        if (len > 14f) { mx *= 14f / len; my *= 14f / len }
+        if (len > 4f) { mx *= 4f / len; my *= 4f / len }
         val point = Vec2(wx / ppm, (viewH - wy) / ppm)
         var touched = 0
         for (p in pieces) {
             val d = hypot(p.px - wx, p.py - wy)
             if (d > r) continue
             touched++
-            val k = (1f - d / r) * p.body.mass * 0.32f
+            val k = (1f - d / r) * p.body.mass * 0.05f
             p.body.applyLinearImpulse(Vec2(mx * k, my * k), point, true)
         }
         return touched
@@ -870,27 +997,40 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
                 lastX = e.x; lastY = e.y; lastT = e.eventTime
                 moved = false; multi = false; touching = true
                 parent?.requestDisallowInterceptTouchEvent(true)
+                pieceAt(e.x, e.y)?.let { grab(it, e.x, e.y) }
                 kick()
             }
-            MotionEvent.ACTION_POINTER_DOWN -> multi = true
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                multi = true
+                release()
+            }
             MotionEvent.ACTION_MOVE -> {
                 if (!multi && !scaleDet.isInProgress && e.pointerCount == 1) {
                     if (!moved && hypot(e.x - downX, e.y - downY) > slop) moved = true
-                    if (moved) {
-                        val dt = max(1L, e.eventTime - lastT) / 1000f
-                        val vx = (e.x - lastX) / dt
-                        val vy = (e.y - lastY) / dt
-                        val touched = stir(e.x, e.y, vx, vy)
-                        val speed = hypot(vx, vy)
+                    val dt = max(1L, e.eventTime - lastT) / 1000f
+                    val vx = (e.x - lastX) / dt
+                    val vy = (e.y - lastY) / dt
+                    val speed = hypot(vx, vy)
+                    val joint = heldJoint
+                    if (joint != null) {
+                        joint.setTarget(toMeters(e.x, e.y))
+                        heldPiece?.body?.setAwake(true)
+                        val now = SystemClock.uptimeMillis()
+                        if (moved && speed > 350f && now - lastDrag > 140) {
+                            lastDrag = now
+                            fx.rustle(speed * 0.6f)
+                            heldPiece?.let { puff(it.px, it.py, 1, 30f * dens) }
+                        }
+                        kick()
+                    } else if (moved) {
+                        val touched = sweep(e.x, e.y, vx, vy)
                         if (touched > 0 && speed > 250f) {
                             val now = SystemClock.uptimeMillis()
                             if (now - lastRustle > 110) {
                                 lastRustle = now
-                                fx.rustle(speed)
+                                fx.rustle(speed * 0.7f)
                             }
-                            val wx = (e.x - panX) / zoom
-                            val wy = (e.y - panY) / zoom
-                            puff(wx, wy, min(8, 3 + (speed / 450f).toInt()), min(speed, 900f) * 0.3f)
+                            puff((e.x - panX) / zoom, (e.y - panY) / zoom, 2, min(speed, 600f) * 0.14f)
                         }
                         kick()
                     }
@@ -899,10 +1039,15 @@ class PileView(ctx: Context) : View(ctx), SensorEventListener {
             }
             MotionEvent.ACTION_UP -> {
                 touching = false
-                if (!moved && !multi && e.eventTime - downT < 350) pieceAt(e.x, e.y)?.let { onOpen?.invoke(it.item.id) }
+                val wasHeld = heldPiece
+                release()
+                if (!moved && !multi && e.eventTime - downT < 350) wasHeld?.let { onOpen?.invoke(it.item.id) }
                 if (zoom < 1.03f) { zoom = 1f; panX = 0f; panY = 0f; invalidate() }
             }
-            MotionEvent.ACTION_CANCEL -> touching = false
+            MotionEvent.ACTION_CANCEL -> {
+                touching = false
+                release()
+            }
         }
         return true
     }

@@ -102,6 +102,12 @@ class PileFeedback(private val ctx: Context) {
         play(N_THUD + rnd.nextInt(N_RUSTLE), (speedPx / 4500f).coerceIn(0.08f, 0.35f), 0.95f + rnd.nextFloat() * 0.1f)
     }
 
+    /** Al agarrar una pieza: un roce suave y un toque leve. */
+    fun pick() {
+        play(N_THUD + rnd.nextInt(N_RUSTLE), 0.16f, 0.98f + rnd.nextFloat() * 0.04f)
+        vibrate(VibrationEffect.EFFECT_TICK, 8, 50)
+    }
+
     fun shake(mag: Float) {
         lastSound = SystemClock.uptimeMillis()
         play(N_THUD + N_RUSTLE + rnd.nextInt(N_RATTLE), (mag / 40f).coerceIn(0.35f, 0.8f), 0.97f + rnd.nextFloat() * 0.06f)

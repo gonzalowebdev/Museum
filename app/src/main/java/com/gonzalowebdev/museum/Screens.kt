@@ -6,6 +6,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.*
@@ -377,6 +379,9 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
     var more by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val hasImage = item.image.isNotBlank()
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.replaceImage(item.id, item.image, uri)
+    }
 
     val parts = item.description.split("\n\n", limit = 2)
     val head = if (item.site == "Instagram" && parts.size == 2) parts[0] else null
@@ -394,7 +399,7 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
                             modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 560.dp)
                                 .clickable { vm.push(Screen.Viewer(item.id)) }
                         )
-                        if (item.video) PlayBadge(72.dp)
+                        if (item.isVideoFile) PlayBadge(44.dp)
                     }
                 }
             }
@@ -464,6 +469,7 @@ private fun DetailContent(vm: MainVM, item: Item, pad: PaddingValues) {
             ActionBar(buildList {
                 add(Act(AppIcons.Share, "Compartir") { shareItem(ctx, item) })
                 if (item.isLink) add(Act(AppIcons.Refresh, "Actualizar") { vm.refresh(item) })
+                if (item.isLink) add(Act(AppIcons.ImageIcon, "Imagen") { pickImage.launch("image/*") })
                 add(Act(AppIcons.Trash, "Eliminar", true) { confirm = true })
             })
             if (item.description.isNotBlank()) {

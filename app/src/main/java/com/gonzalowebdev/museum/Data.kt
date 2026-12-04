@@ -44,6 +44,7 @@ interface ItemDao {
     @Query("UPDATE items SET notes = :v WHERE id = :id") suspend fun setNotes(id: Long, v: String)
     @Query("UPDATE items SET tags = :v WHERE id = :id") suspend fun setTags(id: Long, v: String)
     @Query("UPDATE items SET seen = 1 WHERE id = :id") suspend fun setSeen(id: Long)
+    @Query("UPDATE items SET image = :i WHERE id = :id") suspend fun setImage(id: Long, i: String)
     @Query("UPDATE items SET site = 'Nota' WHERE type = 'note' AND site = 'Cartita'") suspend fun renameNoteSite()
     @Query("UPDATE items SET title = :t, description = :d WHERE id = :id") suspend fun setNote(id: Long, t: String, d: String)
     @Query("UPDATE items SET title = :t, site = :s, description = :d, image = :i, video = :v WHERE id = :id")
