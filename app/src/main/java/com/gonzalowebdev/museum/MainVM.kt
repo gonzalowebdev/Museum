@@ -25,9 +25,8 @@ import java.util.Locale
 
 sealed interface Screen {
     data object Home : Screen
-    data object Search : Screen
+    data class Menu(val focusSearch: Boolean) : Screen
     data object Settings : Screen
-    data object Grid : Screen
     data object Focus : Screen
     data object Record : Screen
     data class Detail(val id: Long) : Screen
@@ -43,14 +42,12 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     init { viewModelScope.launch { dao.renameNoteSite() } }
 
     // ---- navegación ----
-    var pile: PileView? = null
     var hostRoot: WeakReference<ViewGroup>? = null
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
     fun push(s: Screen) { stack.add(s) }
     fun pop() {
         if (stack.size <= 1) return
-        if (stack.last() is Screen.Search) query.value = ""
         stack.removeAt(stack.lastIndex)
     }
 
@@ -78,10 +75,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     // ---- preferencias ----
     val sort = MutableStateFlow(prefs.getInt("sort", 0))
     val query = MutableStateFlow("")
-    val line1 = MutableStateFlow(prefs.getString("l1", "Guarda todo.") ?: "")
-    val line2 = MutableStateFlow(prefs.getString("l2", "Vuelve cuando quieras.") ?: "")
     val haptics = MutableStateFlow(prefs.getBoolean("haptics", true))
-    val sounds = MutableStateFlow(prefs.getBoolean("sounds", true))
     val theme = MutableStateFlow(prefs.getInt("theme", 0)) // 0 sistema, 1 claro, 2 oscuro
     val remindDays = MutableStateFlow(prefs.getInt("remind", 0))
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -90,16 +84,11 @@ class MainVM(app: Application) : AndroidViewModel(app) {
 
     fun setSort(v: Int) { sort.value = v; prefs.edit().putInt("sort", v).apply() }
     fun setHaptics(v: Boolean) { haptics.value = v; prefs.edit().putBoolean("haptics", v).apply() }
-    fun setSounds(v: Boolean) { sounds.value = v; prefs.edit().putBoolean("sounds", v).apply() }
     fun setTheme(v: Int) { theme.value = v; prefs.edit().putInt("theme", v).apply() }
     fun setRemind(days: Int) {
         remindDays.value = days
         prefs.edit().putInt("remind", days).apply()
         Reminders.apply(getApplication(), days)
-    }
-    fun setTitleLines(a: String, b: String) {
-        line1.value = a; line2.value = b
-        prefs.edit().putString("l1", a).putString("l2", b).apply()
     }
 
     // ---- datos ----
@@ -120,6 +109,18 @@ class MainVM(app: Application) : AndroidViewModel(app) {
             else -> list.filter { i ->
                 listOf(i.title, i.site, i.description, i.notes, i.url, i.tags).any { it.lowercase().contains(t) }
             }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val typeFilter = MutableStateFlow("all")
+    val tagFilter = MutableStateFlow<String?>(null)
+    fun clearFilters() { query.value = ""; typeFilter.value = "all"; tagFilter.value = null }
+
+    val visible: StateFlow<List<Item>> = combine(items, query, typeFilter, tagFilter) { list, q, ty, tg ->
+        val t = q.trim().lowercase()
+        list.filter { i ->
+            (ty == "all" || i.type == ty) && (tg == null || i.tagList.any { it == tg }) &&
+                (t.isEmpty() || listOf(i.title, i.site, i.description, i.notes, i.url, i.tags).any { it.lowercase().contains(t) })
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 

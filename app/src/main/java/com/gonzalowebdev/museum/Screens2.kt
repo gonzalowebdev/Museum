@@ -110,11 +110,11 @@ private fun FocusCard(item: Item) {
         when {
             item.isNote -> Column(Modifier.padding(20.dp)) {
                 Text(
-                    item.title.ifBlank { "Nota" }, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
+                    item.title.ifBlank { "Nota" }, fontFamily = FontScript, fontWeight = FontWeight.Bold,
                     fontSize = 30.sp, color = Ink
                 )
                 Spacer(Modifier.height(10.dp))
-                Text(item.description, fontFamily = FontFamily.Cursive, fontSize = 22.sp, color = Ink, lineHeight = 28.sp)
+                Text(item.description, fontFamily = FontScript, fontSize = 22.sp, color = Ink, lineHeight = 28.sp)
                 if (item.tagList.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.tagList.forEach { TagChip(it) } }
@@ -190,12 +190,8 @@ private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onC
 @Composable
 fun SettingsScreen(vm: MainVM, pad: PaddingValues) {
     val haptics by vm.haptics.collectAsState()
-    val sounds by vm.sounds.collectAsState()
     val theme by vm.theme.collectAsState()
     val remind by vm.remindDays.collectAsState()
-    val l1 by vm.line1.collectAsState()
-    val l2 by vm.line2.collectAsState()
-    var showTitle by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (!ok) vm.say("Activa las notificaciones de Museum en los ajustes del sistema para recibir avisos")
@@ -211,18 +207,11 @@ fun SettingsScreen(vm: MainVM, pad: PaddingValues) {
         Text("PREFERENCIAS", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 16.dp, 4.dp).padding(16.dp)) {
-            SettingSwitch("Respuesta háptica", "Vibrar al realizar acciones y al jugar con los recuerdos", haptics) { vm.setHaptics(it) }
-            HorizontalDivider(color = Ink.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 8.dp))
-            SettingSwitch("Sonidos", "Golpes y roces al mover los recuerdos", sounds) { vm.setSounds(it) }
+            SettingSwitch("Respuesta háptica", "Vibrar al realizar acciones y selecciones", haptics) { vm.setHaptics(it) }
             HorizontalDivider(color = Ink.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 8.dp))
             Text("Modo oscuro", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
             Spacer(Modifier.height(8.dp))
             ChoiceChips(listOf("Sistema", "Claro", "Oscuro"), theme) { vm.setTheme(it) }
-            HorizontalDivider(color = Ink.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 12.dp))
-            Column(Modifier.fillMaxWidth().clickable { showTitle = true }) {
-                Text("Título de inicio", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
-                Text(listOf(l1, l2).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Oculto" }, fontSize = 12.sp, color = Muted)
-            }
         }
         Spacer(Modifier.height(20.dp))
         Text("RECORDATORIOS", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Muted)
@@ -247,25 +236,6 @@ fun SettingsScreen(vm: MainVM, pad: PaddingValues) {
         }
     }
 
-    if (showTitle) {
-        var a by remember { mutableStateOf(l1) }
-        var b by remember { mutableStateOf(l2) }
-        AlertDialog(
-            onDismissRequest = { showTitle = false },
-            title = { Text("Título de inicio", fontWeight = FontWeight.Black) },
-            text = {
-                Column {
-                    OutlinedTextField(a, { a = it.take(24) }, label = { Text("Línea 1") }, singleLine = true)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(b, { b = it.take(24) }, label = { Text("Línea 2") }, singleLine = true)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Deja ambas vacías para ocultar el título.", fontSize = 12.sp, color = Muted)
-                }
-            },
-            confirmButton = { TextButton(onClick = { vm.setTitleLines(a.trim(), b.trim()); showTitle = false }) { Text("Guardar", color = Ink, fontWeight = FontWeight.Bold) } },
-            dismissButton = { TextButton(onClick = { showTitle = false }) { Text("Cancelar", color = Ink) } }
-        )
-    }
 }
 
 // ============ NOTAS ============
@@ -310,11 +280,11 @@ private fun NoteContent(vm: MainVM, item: Item, pad: PaddingValues) {
         Column(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(Cream, 8.dp, 4.dp).padding(20.dp)) {
             BasicTextField(
                 value = t, onValueChange = { t = it },
-                textStyle = TextStyle(fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink),
+                textStyle = TextStyle(fontFamily = FontScript, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Ink),
                 cursorBrush = SolidColor(Ink), modifier = Modifier.fillMaxWidth(),
                 decorationBox = { inner ->
                     Box {
-                        if (t.isEmpty()) Text("Título (opcional)", fontFamily = FontFamily.Cursive, fontSize = 28.sp, color = Muted)
+                        if (t.isEmpty()) Text("Título (opcional)", fontFamily = FontScript, fontSize = 28.sp, color = Muted)
                         inner()
                     }
                 }
@@ -322,18 +292,18 @@ private fun NoteContent(vm: MainVM, item: Item, pad: PaddingValues) {
             Spacer(Modifier.height(10.dp))
             BasicTextField(
                 value = b, onValueChange = { b = it },
-                textStyle = TextStyle(fontFamily = FontFamily.Cursive, fontSize = 22.sp, color = Ink, lineHeight = 30.sp),
+                textStyle = TextStyle(fontFamily = FontScript, fontSize = 22.sp, color = Ink, lineHeight = 30.sp),
                 cursorBrush = SolidColor(Ink), modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp),
                 decorationBox = { inner ->
                     Box {
-                        if (b.isEmpty()) Text("Escribe tu nota…", fontFamily = FontFamily.Cursive, fontSize = 22.sp, color = Muted)
+                        if (b.isEmpty()) Text("Escribe tu nota…", fontFamily = FontScript, fontSize = 22.sp, color = Muted)
                         inner()
                     }
                 }
             )
             Text(
                 SimpleDateFormat("d MMM yyyy", Locale("es", "AR")).format(item.createdAt),
-                fontFamily = FontFamily.Cursive, fontSize = 16.sp, color = Muted, modifier = Modifier.align(Alignment.End)
+                fontFamily = FontScript, fontSize = 16.sp, color = Muted, modifier = Modifier.align(Alignment.End)
             )
         }
         Spacer(Modifier.height(20.dp))
@@ -399,7 +369,7 @@ fun RecordScreen(vm: MainVM, pad: PaddingValues) {
         Row(Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp).padding(14.dp)) {
             BasicTextField(
                 value = title, onValueChange = { title = it.take(30) }, singleLine = true, enabled = true,
-                textStyle = TextStyle(fontSize = 16.sp, color = Ink), cursorBrush = SolidColor(Ink),
+                textStyle = TextStyle(fontFamily = AppFont, fontSize = 16.sp, color = Ink), cursorBrush = SolidColor(Ink),
                 modifier = Modifier.fillMaxWidth(),
                 decorationBox = { inner ->
                     Box {

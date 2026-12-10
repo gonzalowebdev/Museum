@@ -10,7 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,49 +46,50 @@ import java.util.Locale
 private val sortLabels = listOf("Más recientes primero", "Más antiguos primero", "Título A-Z", "Sitio A-Z")
 
 @Composable
-fun QuickAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+fun QuickAction(icon: ImageVector, label: String, bg: Color, fg: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberTap()
-    Column(
-        modifier.padding(end = 3.dp, bottom = 3.dp).neo(CardBg, 12.dp, 3.dp).clickable { tap(); onClick() }.padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Row(
+        modifier.padding(end = 4.dp, bottom = 4.dp).neo(bg, 12.dp, 4.dp).clickable { tap(); onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, label, tint = Ink, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Ink, maxLines = 1)
+        Icon(icon, label, tint = fg, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontWeight = FontWeight.Black, fontSize = 14.sp, color = fg)
     }
 }
 
 @Composable
 fun HomeScreen(vm: MainVM, pad: PaddingValues) {
-    val list by vm.items.collectAsState()
-    val l1 by vm.line1.collectAsState()
-    val l2 by vm.line2.collectAsState()
+    val list by vm.visible.collectAsState()
+    val all by vm.items.collectAsState()
     val sort by vm.sort.collectAsState()
+    val query by vm.query.collectAsState()
+    val type by vm.typeFilter.collectAsState()
+    val tag by vm.tagFilter.collectAsState()
     var input by remember { mutableStateOf("") }
     var showSort by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val filtered = query.isNotBlank() || type != "all" || tag != null
 
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(2),
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize().padding(pad),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalItemSpacing = 12.dp
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(span = StaggeredGridItemSpan.FullLine) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                NeoIconButton(AppIcons.Settings, "Ajustes") { vm.push(Screen.Settings) }
+                NeoIconButton(AppIcons.Settings, "Menú") { vm.push(Screen.Menu(false)) }
                 Spacer(Modifier.weight(1f))
-                NeoIconButton(AppIcons.Search, "Buscar") { vm.push(Screen.Search) }
+                Wordmark()
+                Spacer(Modifier.weight(1f))
+                NeoIconButton(AppIcons.Search, "Buscar") { vm.push(Screen.Menu(true)) }
             }
         }
-        item(span = StaggeredGridItemSpan.FullLine) {
-            Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
-                if (l1.isNotBlank()) Text(l1, fontSize = 34.sp, fontWeight = FontWeight.Black, color = Ink, lineHeight = 40.sp)
-                if (l2.isNotBlank()) Text(l2, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Ink, lineHeight = 32.sp)
-            }
-        }
-        item(span = StaggeredGridItemSpan.FullLine) {
+        item(span = { GridItemSpan(maxLineSpan) }) { RetroStripes(Modifier.padding(vertical = 4.dp)) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp)
@@ -97,21 +98,21 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
                 ) {
                     BasicTextField(
                         value = input, onValueChange = { input = it }, singleLine = true,
-                        textStyle = TextStyle(fontSize = 15.sp, color = Ink),
+                        textStyle = TextStyle(fontFamily = AppFont, fontSize = 15.sp, color = Ink),
                         cursorBrush = SolidColor(Ink),
                         modifier = Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Uri),
                         keyboardActions = KeyboardActions(onDone = { if (vm.saveInput(input)) input = "" }),
                         decorationBox = { inner ->
                             Box {
-                                if (input.isEmpty()) Text("Pega un enlace para guardarlo", color = Muted, fontSize = 15.sp, maxLines = 1)
+                                if (input.isEmpty()) Text("Pega un enlace", color = Muted, fontSize = 15.sp, maxLines = 1)
                                 inner()
                             }
                         }
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Pegar", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink,
+                        "PEGAR", fontWeight = FontWeight.Black, fontSize = 13.sp, color = Ink,
                         modifier = Modifier.clickable { input = clipboard.getText()?.text ?: input }
                     )
                 }
@@ -119,32 +120,48 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
                 NeoIconButton(AppIcons.Add, "Guardar", Yellow) { if (vm.saveInput(input)) input = "" }
             }
         }
-        item(span = StaggeredGridItemSpan.FullLine) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickAction(AppIcons.Note, "Nota", Modifier.weight(1f)) { vm.createNote() }
-                QuickAction(AppIcons.Cassette, "Cassette", Modifier.weight(1f)) { vm.push(Screen.Record) }
-                QuickAction(AppIcons.Dice, "Sorpréndeme", Modifier.weight(1f)) { vm.startFocus(true) }
-                QuickAction(AppIcons.Target, "Enfoque", Modifier.weight(1f)) { vm.startFocus(false) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAction(AppIcons.Note, "Nota", Yellow, Black, Modifier.weight(1f)) { vm.createNote() }
+                    QuickAction(AppIcons.Cassette, "Cassette", Blue, PaperC, Modifier.weight(1f)) { vm.push(Screen.Record) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAction(AppIcons.Dice, "Al azar", Pink, PaperC, Modifier.weight(1f)) { vm.startFocus(true) }
+                    QuickAction(AppIcons.Target, "Enfoque", CardBg, Ink, Modifier.weight(1f)) { vm.startFocus(false) }
+                }
             }
         }
-        item(span = StaggeredGridItemSpan.FullLine) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Guardados (${list.size})", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Ink, modifier = Modifier.weight(1f))
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Ordenar", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink,
+                    if (filtered) "Resultados (${list.size})" else "Guardados (${all.size})",
+                    fontWeight = FontWeight.Black, fontSize = 17.sp, color = Ink, modifier = Modifier.weight(1f)
+                )
+                if (filtered) {
+                    Text(
+                        "QUITAR FILTROS", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Pink,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.padding(end = 14.dp).clickable { vm.clearFilters() }
+                    )
+                }
+                Text(
+                    "ORDENAR", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Ink,
                     textDecoration = TextDecoration.Underline, modifier = Modifier.clickable { showSort = true }
                 )
             }
         }
         if (list.isEmpty()) {
-            item(span = StaggeredGridItemSpan.FullLine) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    "Todavía no hay nada. Comparte un enlace o una imagen desde cualquier app y elige Museum, o escribe una nota.",
+                    if (filtered) "Nada coincide con esos filtros."
+                    else "Todavía no hay nada. Comparte un enlace o una imagen desde cualquier app y elige Museum, o escribe una nota.",
                     color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp)
                 )
             }
         }
-        items(list, key = { it.id }) { it -> ItemCard(it) { vm.open(it) } }
+        items(list, key = { it.id }) { it -> PatchCell(it) { vm.open(it) } }
     }
 
     if (showSort) {
@@ -168,95 +185,6 @@ fun HomeScreen(vm: MainVM, pad: PaddingValues) {
             },
             confirmButton = { TextButton(onClick = { showSort = false }) { Text("Cerrar", color = Ink) } }
         )
-    }
-}
-
-@Composable
-fun SearchScreen(vm: MainVM, pad: PaddingValues) {
-    val q by vm.query.collectAsState()
-    val res by vm.results.collectAsState()
-    val list by vm.items.collectAsState()
-    val tags by vm.tags.collectAsState()
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-
-    Column(Modifier.fillMaxSize().padding(pad)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Search, null, tint = Ink)
-                Spacer(Modifier.width(8.dp))
-                BasicTextField(
-                    value = q, onValueChange = { vm.query.value = it }, singleLine = true,
-                    textStyle = TextStyle(fontSize = 15.sp, color = Ink),
-                    cursorBrush = SolidColor(Ink),
-                    modifier = Modifier.weight(1f).focusRequester(focus),
-                    decorationBox = { inner ->
-                        Box {
-                            if (q.isEmpty()) Text("Busca guardados o #etiquetas", color = Muted, fontSize = 15.sp, maxLines = 1)
-                            inner()
-                        }
-                    }
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Text("Cancelar", fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.clickable { vm.pop() })
-        }
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalItemSpacing = 12.dp
-        ) {
-            if (q.isBlank()) {
-                item(span = StaggeredGridItemSpan.FullLine) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp).neo(Yellow, 14.dp, 4.dp).padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        Stat(list.size, "Guardados")
-                        Stat(list.count { it.isLink }, "Links")
-                        Stat(list.count { it.isImage }, "Imágenes")
-                        Stat(tags.size, "Etiquetas")
-                    }
-                }
-                if (tags.isNotEmpty()) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Column(Modifier.padding(top = 8.dp)) {
-                            Text("ETIQUETAS", fontWeight = FontWeight.Black, fontSize = 13.sp, color = Ink)
-                            Spacer(Modifier.height(8.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                tags.forEach { (t, n) -> TagChip("$t · $n", onClick = { vm.query.value = "#$t" }) }
-                            }
-                        }
-                    }
-                }
-                if (list.isNotEmpty()) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Text("GUARDADOS RECIENTES", fontWeight = FontWeight.Black, fontSize = 13.sp, color = Ink, modifier = Modifier.padding(top = 8.dp))
-                    }
-                    items(list.sortedByDescending { it.createdAt }.take(6), key = { it.id }) { it -> ItemCard(it) { vm.open(it) } }
-                }
-            } else {
-                if (res.isEmpty()) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Text("Sin resultados.", color = Muted, modifier = Modifier.padding(vertical = 24.dp))
-                    }
-                }
-                items(res, key = { it.id }) { it -> ItemCard(it) { vm.open(it) } }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Stat(n: Int, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(n.toString(), fontSize = 26.sp, fontWeight = FontWeight.Black, color = Black)
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Black)
     }
 }
 
@@ -349,7 +277,7 @@ private fun NotesSection(vm: MainVM, item: Item) {
     Box(Modifier.fillMaxWidth().neo(Cream, 12.dp, 0.dp).heightIn(min = 100.dp).padding(12.dp)) {
         BasicTextField(
             value = notes, onValueChange = { notes = it },
-            textStyle = TextStyle(fontSize = 15.sp, color = Ink), cursorBrush = SolidColor(Ink),
+            textStyle = TextStyle(fontFamily = AppFont, fontSize = 15.sp, color = Ink), cursorBrush = SolidColor(Ink),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { inner ->
                 Box {

@@ -29,7 +29,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,10 +45,24 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // ---------- paleta ----------
-val Yellow = Color(0xFFF9D56E)
-val Pink = Color(0xFFE63E7A)
-val Green = Color(0xFF6DD47E)
-val Black = Color(0xFF111111) // texto sobre amarillo / verde / rosa
+// ---------- paleta vintage (años 70 y 90) ----------
+val Yellow = Color(0xFFF6BE45)
+val Pink = Color(0xFFE8452C)
+val Green = Color(0xFF2E9E5B)
+val Blue = Color(0xFF1F6FC2)
+val Orange = Color(0xFFF28A1E)
+val PaperC = Color(0xFFFBF6E8)
+val Black = Color(0xFF1A2B63) // navy: texto sobre colores
+
+val FontStamp = FontFamily(Font(R.font.archivo_black))   // titulares gruesos y logos
+val FontRetro = FontFamily(Font(R.font.righteous))       // letra setentera
+val FontScript = FontFamily(Font(R.font.script_retro))   // script
+val FontWordmark = FontFamily(Font(R.font.shrikhand))    // marca
+val AppFont = FontFamily(
+    Font(R.font.righteous, FontWeight.Normal), Font(R.font.righteous, FontWeight.Medium),
+    Font(R.font.archivo_black, FontWeight.SemiBold), Font(R.font.archivo_black, FontWeight.Bold),
+    Font(R.font.archivo_black, FontWeight.ExtraBold), Font(R.font.archivo_black, FontWeight.Black)
+)
 
 data class Palette(
     val ink: Color, val bg: Color, val card: Color, val shadow: Color,
@@ -53,12 +70,12 @@ data class Palette(
 )
 
 val LightPalette = Palette(
-    ink = Color(0xFF111111), bg = Color(0xFFFAFAFA), card = Color.White, shadow = Color(0xFF111111),
-    muted = Color(0xFF555555), cream = Color(0xFFFFF3CF), dark = false
+    ink = Color(0xFF1A2B63), bg = Color(0xFFF3ECD9), card = Color(0xFFFBF6E8), shadow = Color(0xFF1A2B63),
+    muted = Color(0xFF5D668C), cream = Color(0xFFEFE3BF), dark = false
 )
 val DarkPalette = Palette(
-    ink = Color(0xFFF2F2F2), bg = Color(0xFF161616), card = Color(0xFF242424), shadow = Color(0xFF000000),
-    muted = Color(0xFFA8A8A8), cream = Color(0xFF3A3524), dark = true
+    ink = Color(0xFFF3ECD9), bg = Color(0xFF0F1A3D), card = Color(0xFF1A2B63), shadow = Color(0xFF060A1F),
+    muted = Color(0xFFA9B1D1), cream = Color(0xFF2A3A72), dark = true
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
@@ -70,6 +87,18 @@ val CardBg: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.c
 val ShadowC: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.shadow
 val Muted: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.muted
 val Cream: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.cream
+
+private fun retroTypography(): Typography {
+    val t = Typography()
+    fun TextStyle.f() = copy(fontFamily = AppFont)
+    return t.copy(
+        displayLarge = t.displayLarge.f(), displayMedium = t.displayMedium.f(), displaySmall = t.displaySmall.f(),
+        headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(), headlineSmall = t.headlineSmall.f(),
+        titleLarge = t.titleLarge.f(), titleMedium = t.titleMedium.f(), titleSmall = t.titleSmall.f(),
+        bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(),
+        labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f()
+    )
+}
 
 @Composable
 fun MuseumTheme(dark: Boolean, haptics: Boolean, content: @Composable () -> Unit) {
@@ -84,7 +113,7 @@ fun MuseumTheme(dark: Boolean, haptics: Boolean, content: @Composable () -> Unit
         surfaceVariant = p.card, onSurfaceVariant = p.muted, surfaceContainerHigh = p.card
     )
     CompositionLocalProvider(LocalPalette provides p, LocalHapticsOn provides haptics) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = retroTypography(), content = content)
     }
 }
 
@@ -106,7 +135,7 @@ fun Modifier.neo(bg: Color = CardBg, radius: Dp = 14.dp, shadow: Dp = 4.dp): Mod
             drawRoundRect(sh, topLeft = Offset(s, s), size = size, cornerRadius = CornerRadius(radius.toPx()))
         }
         .background(bg, shape)
-        .border(2.dp, ink, shape)
+        .border(3.dp, ink, shape)
         .clip(shape)
 }
 
@@ -143,15 +172,15 @@ fun NeoPill(text: String, onClick: () -> Unit) {
 @Composable
 fun TagChip(text: String, onClick: (() -> Unit)? = null, onRemove: (() -> Unit)? = null) {
     Row(
-        Modifier.padding(end = 2.dp, bottom = 2.dp).neo(Green, 8.dp, 2.dp)
+        Modifier.padding(end = 2.dp, bottom = 2.dp).neo(tagColor(text), 8.dp, 2.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("#$text", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Black)
+        Text("#$text", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = tagFg(text))
         if (onRemove != null) {
             Spacer(Modifier.width(8.dp))
-            Icon(AppIcons.Close, "Quitar", tint = Black, modifier = Modifier.size(14.dp).clickable(onClick = onRemove))
+            Icon(AppIcons.Close, "Quitar", tint = tagFg(text), modifier = Modifier.size(14.dp).clickable(onClick = onRemove))
         }
     }
 }
@@ -272,108 +301,6 @@ fun CassetteArt(label: String, spinning: Boolean, tint: Color, modifier: Modifie
     }
 }
 
-// ---------- tarjetas ----------
-@Composable
-fun ItemCard(item: Item, onClick: () -> Unit) {
-    when (item.type) {
-        "note" -> NoteCard(item, onClick)
-        "audio" -> CassetteCard(item, onClick)
-        else -> MediaCard(item, onClick)
-    }
-}
-
-@Composable
-private fun MediaCard(item: Item, onClick: () -> Unit) {
-    val tap = rememberTap()
-    Column(Modifier.padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp).clickable { tap(); onClick() }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (item.isImage) 0.8f else 1.25f).background(Yellow)) {
-            if (item.image.isNotBlank()) {
-                AsyncImage(
-                    model = imageModel(item), contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(
-                    item.site.take(1).uppercase(), fontSize = 40.sp, fontWeight = FontWeight.Black,
-                    color = Black, modifier = Modifier.align(Alignment.Center)
-                )
-            }
-            if (item.video && item.image.isNotBlank()) PlayBadge(40.dp, Modifier.align(Alignment.Center))
-            if (item.isImage) {
-                Row(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(AppIcons.ImageIcon, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Imagen", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
-            }
-        }
-        if (!item.isImage) {
-            HorizontalDivider(color = Ink, thickness = 2.dp)
-            Column(Modifier.padding(10.dp)) {
-                Text(
-                    item.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SiteBadge(hostOf(item.url), 16.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(item.site, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NoteCard(item: Item, onClick: () -> Unit) {
-    val tap = rememberTap()
-    val tilt = if (item.id % 2L == 0L) -1.5f else 1.5f
-    Box(Modifier.padding(end = 4.dp, bottom = 4.dp, top = 8.dp).rotate(tilt)) {
-        Column(Modifier.fillMaxWidth().neo(Cream, 6.dp, 4.dp).clickable { tap(); onClick() }.padding(14.dp)) {
-            Text(
-                item.title.ifBlank { "Nota" }, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
-                fontSize = 22.sp, color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis
-            )
-            if (item.description.isNotBlank()) {
-                Text(
-                    item.description, fontFamily = FontFamily.Cursive, fontSize = 17.sp, color = Ink,
-                    maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
-                )
-            }
-            Icon(AppIcons.Note, null, tint = Muted, modifier = Modifier.padding(top = 8.dp).size(18.dp).align(Alignment.End))
-        }
-        Box(
-            Modifier.align(Alignment.TopCenter).offset(y = (-8).dp).size(44.dp, 16.dp).rotate(-3f)
-                .background(Yellow.copy(alpha = 0.85f))
-        )
-    }
-}
-
-@Composable
-private fun CassetteCard(item: Item, onClick: () -> Unit) {
-    val tap = rememberTap()
-    Column(Modifier.padding(end = 4.dp, bottom = 4.dp).neo(CardBg, 14.dp, 4.dp).clickable { tap(); onClick() }) {
-        CassetteArt(item.title, false, tapeColor(item.id), Modifier.fillMaxWidth().padding(8.dp))
-        HorizontalDivider(color = Ink, thickness = 2.dp)
-        Column(Modifier.padding(10.dp)) {
-            Text(
-                item.title.ifBlank { "Cassette" }, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(AppIcons.Cassette, null, tint = Muted, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(mmss(item.duration), fontSize = 12.sp, color = Muted)
-            }
-        }
-    }
-}
-
 // ---------- componentes compartidos ----------
 @Composable
 fun NeoChip(text: String, selected: Boolean, onClick: () -> Unit) {
@@ -392,4 +319,26 @@ fun IconLabel(icon: ImageVector, text: String, color: Color, size: androidx.comp
         Spacer(Modifier.width(8.dp))
         Text(text, fontWeight = weight, fontSize = size, color = color)
     }
+}
+
+fun tagColor(t: String): Color = listOf(Yellow, Blue, Pink, Green, Orange)[(t.hashCode() and 0x7fffffff) % 5]
+fun tagFg(t: String): Color = if (tagColor(t) == Yellow || tagColor(t) == Orange) Black else PaperC
+
+/** Franjas de colores, como en los logos de los años 70. */
+@Composable
+fun RetroStripes(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        for ((i, c) in listOf(Pink, Orange, Yellow, Blue).withIndex()) {
+            Box(Modifier.fillMaxWidth().height((5 - i).dp).background(c))
+            Spacer(Modifier.height(2.dp))
+        }
+    }
+}
+
+@Composable
+fun Wordmark(size: androidx.compose.ui.unit.TextUnit = 26.sp) {
+    Text(
+        "Museum", fontFamily = FontWordmark, fontSize = size, color = Pink,
+        style = TextStyle(shadow = Shadow(ShadowC, Offset(4f, 4f), 0f))
+    )
 }

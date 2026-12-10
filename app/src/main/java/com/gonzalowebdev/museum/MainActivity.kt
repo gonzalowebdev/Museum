@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
             val haptics by vm.haptics.collectAsState()
             val dark = when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
 
-            val barsDark = dark || vm.current == Screen.Home
+            val barsDark = dark
             DisposableEffect(barsDark) {
                 val style = if (barsDark) SystemBarStyle.dark(AColor.TRANSPARENT)
                 else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
@@ -52,9 +52,8 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = vm.stack.size > 1) { vm.pop() }
                 Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Bg) { pad ->
                     when (val s = vm.current) {
-                        Screen.Home -> PileScreen(vm)
-                        Screen.Grid -> HomeScreen(vm, pad)
-                        Screen.Search -> SearchScreen(vm, pad)
+                        Screen.Home -> HomeScreen(vm, pad)
+                        is Screen.Menu -> MenuScreen(vm, s.focusSearch, pad)
                         Screen.Settings -> SettingsScreen(vm, pad)
                         Screen.Focus -> FocusScreen(vm, pad)
                         Screen.Record -> RecordScreen(vm, pad)
